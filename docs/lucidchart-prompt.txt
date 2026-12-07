@@ -11,7 +11,7 @@ Swimlanes from left to right:
 ONE-TIME SETUP
 1. In the GitHub lane, add “Configure the protected inventory environment in one SysOps repo if there is an approved OIDC route into SharedServices.”
 2. In SharedServices, show “Existing SharedServices identity can assume the existing member roles.” Add a dotted line from GitHub labeled “Approved OIDC trust, if configured.” Show a separate approved execution environment that can run the collector through an existing AWS CLI profile.
-3. In a side note show “Optional AWS setup if access is missing: use one member StackSet for approved OUs, with auto-deployment only for fully approved OUs. Add a SharedServices entry role or an Organizations metadata role only if needed.”
+3. In a side note show “The existing StackSet supplies the member roles. Use an already approved execution profile for the pilot. An approved GitHub OIDC path and an existing Organizations metadata role can be configured separately.”
 
 PER-TICKET WORKFLOW
 1. Freshservice: “Account retirement ticket enters SysOps queue. Existing ticket approvals remain in Freshservice. Confirm the exact AWS account ID and owner.” Arrow to “Start Collect AWS retirement inventory manually with account ID and ticket reference.”

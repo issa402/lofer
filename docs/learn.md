@@ -18,4 +18,4 @@ Use `subprocess.run` with separate command arguments. Start with one Regional ca
 
 Use `argparse` to accept the ticket reference, account ID, organization ID, both profile names, and the output path. GitHub and an operator’s local CLI should call the same function. Use exclusive file creation so a repeat run cannot overwrite earlier evidence. Test passing, incomplete, and failed runs.
 
-Try the [commented starter](../starter/inventory.py) first, then compare it with the [working inventory script](../reference/inventory.py). [Tests](../tests/test_inventory.py)
+Try the [commented starter](../starter/inventory.py) first, then compare it with the [working inventory script](../inventory.py). [Tests](../tests/test_inventory.py)

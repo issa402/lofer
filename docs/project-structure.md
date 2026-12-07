@@ -1,138 +1,65 @@
-# Build the working AWS retirement inventory repo
+# Build the company project by copying files
 
-Use one private SysOps repository. GitHub Actions needs the workflow file and the Python collector at the paths shown below. Keep a short README with the project. The IAM templates are optional examples for access your existing SharedServices setup does not already provide. The rest of the learning repo is useful reference material while you set it up.
+Use `lofer` as the reference. Open the files there and copy them into your company folder. You can do this in your editor without cloning the learning repository.
 
-## 1. What to create on your computer
-
-For example, make the working folder `~/GA_AWS/aws-account-retirement-ops`. This is what goes inside it:
+## Company folder layout
 
 ```text
-aws-account-retirement-ops/
+aws-account-retirement/
 ├── README.md
 ├── .gitignore
+├── inventory.py
 ├── .github/
 │   └── workflows/
-│       └── aws-inventory.yml
-├── reference/
-│   └── inventory.py
-├── iam/
-│   ├── inventory-runner.yml
-│   ├── inventory-organizations.yml
-│   └── inventory-member.yml
+│       └── aws-inventory.yml      # Add when GitHub access is approved
 └── tests/
-    └── test_inventory.py
+    └── test_inventory.py          # Optional local test suite
 ```
 
-**Keep `reference/inventory.py` at that path.** The folder is retained from the learning repo, but this is the working copy of the script. The workflow explicitly calls `python3 reference/inventory.py` from the repository root. If you rename it later, update that path in the workflow and tests. GitHub searches for workflow YAML under the root `.github/workflows/`, so do not nest this project as a subfolder of the GitHub repo.
+If the company repo already exists, put these paths at its root. If you are creating a new folder on your ThinkPad, open `~/GA_AWS/aws-account-retirement` or whatever folder your team chooses. GitHub requires the workflow under `.github/workflows/` at the repo root, and the checked-in workflow calls `python3 inventory.py` from that root.
 
-### What each working file does
-
-| File | Job |
+| File | What to do with it |
 | --- | --- |
-| `README.md` | Document the repository's purpose, who operates it, and where the approved Freshservice evidence belongs. The setup commands below make a small README for the working copy. |
-| `.gitignore` | Keeps generated reports, local account cases, Python caches, and local environments out of Git. The `evidence/` folder is created when a run needs it. |
-| `.github/workflows/aws-inventory.yml` | Adds **Actions → Collect AWS retirement inventory → Run workflow**. Accepts a ticket reference and account ID, signs in through OIDC, creates temporary AWS CLI profiles, runs the collector, and uploads the JSON report. |
-| `reference/inventory.py` | Checks Organizations and STS identities before reading resources. Uses AWS CLI v2 to scan enabled Regions plus the global checks. Writes the JSON and summarizes missing coverage or a parent OU change. |
-| `iam/inventory-runner.yml` | Optional in **SharedServices** if an approved GitHub entry role is missing. Creates the entry role that trusts the approved GitHub repository and its `inventory` environment. Its policy names the exact destination role ARNs it can assume. |
-| `iam/inventory-organizations.yml` | Optional in **Organizations management** or an authorized delegated admin for automatic OU, state, and delegation checks. Creates the role used for organization membership, OU, and delegation checks. |
-| `iam/inventory-member.yml` | Optional StackSet template if approved member accounts need a new read-only role. Creates `AccountInventoryRead`, which trusts the SharedServices runner. Use the same template for AFT and console-created accounts. |
-| `tests/test_inventory.py` | Optional for running the workflow. Keep it to test account verification, incomplete reads, and report output without contacting AWS. |
+| [`inventory.py`](../inventory.py) | Copy into the root. This is the working Python script. It verifies the AWS identity and organization and reads the inventory. You can run it locally before setting up GitHub. |
+| [`.github/workflows/aws-inventory.yml`](../.github/workflows/aws-inventory.yml) | Copy into the same path if the company repo has an authorized OIDC route into SharedServices. GitHub uses this YAML to sign in, select the member role, run the Python script, and upload the evidence. |
+| [`.gitignore`](../.gitignore) | Copy into a new repo or merge the lines you need into the existing file. `evidence/` is generated output and belongs in approved evidence storage. |
+| `README.md` | Add a short operator guide in the company repo. Copy the relevant steps from this repo’s [README](../README.md), including where your team starts the run and records evidence. |
+| [`tests/test_inventory.py`](../tests/test_inventory.py) | Optional. Copy it into `tests/` to run the inventory tests without AWS access. |
 
-### Copy the files
+The working copy uses the **member role that an existing SharedServices StackSet already deploys**. You do not need an `iam/` folder or a separate project for each account. Leave `starter/`, `examples/`, and the learning notes in `lofer` unless someone wants them for training.
 
-Run this on your own computer. It creates a separate working folder and leaves the learning checkout available for comparison. If you already cloned `lofer`, set `source_dir` to that checkout's location and skip the clone.
+## Copy in this order
 
-```bash
-(
-  set -eu
-  base="$HOME/GA_AWS"
-  source_dir="$base/lofer-learning"
-  work_dir="$base/aws-account-retirement-ops"
+1. Open [`inventory.py`](../inventory.py) in `lofer`, select **Raw**, and save that text as `inventory.py` in the root of your company folder.
+2. Copy or merge [`.gitignore`](../.gitignore) and add your company README. If you want the tests, make the `tests/` folder and copy [`test_inventory.py`](../tests/test_inventory.py).
+3. Run `python3 inventory.py --help` from the company folder. With the tests copied, run `python3 -m unittest discover -s tests -v`. Then try one verified account using the [existing SharedServices access instructions](github-inventory.md#first-run-with-the-existing-sharedservices-path).
+4. When the GitHub path is approved, create the hidden `.github/workflows/` folder and copy [`aws-inventory.yml`](../.github/workflows/aws-inventory.yml). Configure the private repo’s `inventory` environment using the [GitHub settings](github-inventory.md#use-the-same-path-from-github).
 
-  mkdir -p "$base"
-  if [ ! -e "$source_dir" ]; then
-    git clone https://github.com/issa402/lofer.git "$source_dir"
-  fi
-  mkdir "$work_dir"
-  mkdir -p "$work_dir/.github/workflows" "$work_dir/reference" \
-    "$work_dir/iam" "$work_dir/tests"
-
-  cp "$source_dir/.gitignore" "$work_dir/.gitignore"
-  cp "$source_dir/.github/workflows/aws-inventory.yml" "$work_dir/.github/workflows/"
-  cp "$source_dir/reference/inventory.py" "$work_dir/reference/"
-  cp "$source_dir/iam/inventory-runner.yml" "$source_dir/iam/inventory-organizations.yml" \
-    "$source_dir/iam/inventory-member.yml" "$work_dir/iam/"
-  cp "$source_dir/tests/test_inventory.py" "$work_dir/tests/"
-
-  cat > "$work_dir/README.md" <<'EOF'
-# AWS Retirement Inventory
-
-From an approved Freshservice ticket, verify the account ID and run
-**Collect AWS retirement inventory** in GitHub Actions. Attach the JSON or link
-the approved retained copy in the ticket.
-
-See the [setup guide](https://github.com/issa402/lofer/blob/main/docs/github-inventory.md)
-for the AWS roles and GitHub environment. Preserve real inventory reports in the
-approved evidence location.
-EOF
-
-  cd "$work_dir"
-  python3 -m unittest discover -s tests -v
-)
-```
-
-`mkdir "$work_dir"` stops the copy if that working directory already exists. If you already have an approved SysOps checkout, copy the listed files into that repo's root through its usual review process. Use a private operational repo and configure its actual AWS account values in the GitHub environment, since the `lofer` examples contain fictional values.
-
-### What stays in the learning repo
-
-| File | Use it for |
-| --- | --- |
-| [`starter/inventory.py`](../starter/inventory.py) | A guided exercise to write the collector yourself. |
-| [`examples/inventory.json`](../examples/inventory.json) | An example of the report format with fictional data. |
-| [`docs/learn.md`](learn.md) | The order to build and test the code if you start from scratch. |
-| [`docs/github-inventory.md`](github-inventory.md) | Detailed setup for the roles, AWS CLI profiles, and a pilot run. |
-| [`docs/architecture.md`](architecture.md) | The AWS account boundaries and who owns each part of the retirement. |
-| [`docs/runbook.md`](runbook.md) | The operator steps for backups, networking, quarantine, and eventual closure. |
-| [`docs/lucidchart-prompt.txt`](lucidchart-prompt.txt) | The detailed Lucidchart AI prompt for the team diagram. |
-
-## 2. Connect the working repo and AWS once
-
-1. **Freshservice.** Route your existing account retirement request type to SysOps using Workflow Automator. Use the existing ticket approvals. The operator verifies the target and starts inventory in GitHub. [Freshservice setup](../README.md#1-set-up-the-freshservice-ticket-automation)
-2. **SharedServices.** Reuse the existing approved route to the member accounts. Check separately whether the GitHub repository has an approved OIDC entry into it. The optional member template can be deployed through one StackSet if a new read-only role is needed.
-3. **GitHub.** Configure the approved entry role, member role name, and expected organization ID. Set an Organizations metadata role only if you want automatic OU and delegation checks. Use the existing approved execution environment if GitHub does not have access yet. [Setup options](github-inventory.md)
-
-## 3. Follow one ticket through the system
+## How it runs
 
 ```mermaid
 sequenceDiagram
     participant FS as Freshservice
     actor Ops as SysOps operator
-    participant GH as GitHub Actions + inventory.py
-    participant SS as AWS SharedServices
-    participant ORG as AWS Organizations
-    participant SP as Target member account
+    participant Run as Local CLI or approved GitHub job
+    participant SS as Existing SharedServices role
+    participant SP as Member account from the ticket
 
-    FS->>Ops: Route the retirement request and record approvals
-    Ops->>GH: Run inventory with ticket reference and verified account ID
-    GH->>SS: Exchange GitHub OIDC token for temporary AWS credentials
-    opt Optional Organizations metadata role configured
-        GH->>ORG: Verify membership and gather OU, state, and delegation details
-        ORG-->>GH: Optional metadata for the report
-    end
-    GH->>SP: Assume the approved member role through SharedServices
-    SP-->>GH: STS identity and organization membership when checked from the spoke
-    alt Account and organization match
-        GH->>SP: Read enabled Regions and listed AWS services
-        SP-->>GH: Resource identifiers and any read failures
-        GH-->>Ops: Upload inventory.json and show the handoff summary
-        Ops->>FS: Link the workflow run and attach or link approved evidence
-    else Role assumption, account, or organization check fails
-        GH-->>Ops: Stop before scanning resources
+    FS->>Ops: Assign ticket and record approvals
+    Ops->>Run: Provide ticket reference and verified account ID
+    Run->>SS: Use approved local session or GitHub OIDC access
+    Run->>SP: Assume the member role through SharedServices
+    Run->>SP: Check STS account ID and AWS organization
+    alt Identity and organization match
+        Run->>SP: List resources in enabled Regions and global services
+        SP-->>Run: Return resources and read errors
+        Run-->>Ops: Produce inventory.json and the handoff summary
+        Ops->>FS: Attach or link evidence and record any gaps
+    else Role access or identity check fails
+        Run-->>Ops: Stop before the resource scan
     end
 ```
 
-The account ID selects the spoke role by its ARN. For example, fictional account `000000000001` selects `arn:aws:iam::000000000001:role/AccountInventoryRead` when that is the configured member role name. It also gives the collector an account ID to verify with STS before scanning.
+The script runs the same AWS reads whether the operator starts it locally or from GitHub. The optional Organizations profile adds account state, OU, and delegation information. If you omit it, record those checks separately in the ticket.
 
-A complete scoped scan returns exit code **0**. The collector verifies organization membership from the spoke when a separate Organizations role is not configured. A partial scan or a parent change returns exit code **2** and still uploads the JSON if available. An early identity or access failure returns exit code **1**. Read the failed step before deciding whether the account was inspected.
-
-**The workflow ends at evidence collection.** The SysOps assignee records the report in Freshservice. Data owners handle snapshots and restore checks. Network owners verify the retiring spoke's connections from the hub side. AFT and Control Tower owners handle offboarding as applicable, and an authorized Organizations operator handles the quarantine move and eventual closure. [Who owns the follow-up work](runbook.md#who-does-what-and-where-the-evidence-goes)
+**The inventory ends at evidence collection.** Backup, hub cleanup, AFT/Control Tower offboarding, the quarantine OU move, and closure go through their assigned owners and the approved change. [Owner handoffs](runbook.md#who-does-what-and-where-the-evidence-goes)

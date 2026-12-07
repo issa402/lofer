@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   collect:
-    # The same environment name is part of the AWS trust policy.
+    # Use the repository environment approved for the existing OIDC trust.
     environment: inventory
     runs-on: ${{ vars.INVENTORY_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 55
@@ -29,7 +29,7 @@ jobs:
       AWS_ORGANIZATION_ID: ${{ vars.AWS_ORGANIZATION_ID }}
       INVENTORY_RUNNER_ROLE_ARN: ${{ vars.INVENTORY_RUNNER_ROLE_ARN }}
       ORGANIZATIONS_READ_ROLE_ARN: ${{ vars.ORGANIZATIONS_READ_ROLE_ARN }}
-      MEMBER_INVENTORY_ROLE_NAME: ${{ vars.MEMBER_INVENTORY_ROLE_NAME || 'AccountInventoryRead' }}
+      MEMBER_INVENTORY_ROLE_NAME: ${{ vars.MEMBER_INVENTORY_ROLE_NAME }}
       CLI_REGION: ${{ vars.INVENTORY_REGION || 'us-east-1' }}
 
     steps:
@@ -103,7 +103,7 @@ jobs:
 
           mkdir -p evidence
           status=0
-          python3 reference/inventory.py \
+          python3 inventory.py \
             --ticket-id "$TICKET_ID" --account-id "$MEMBER_ACCOUNT_ID" \
             --organization-id "$AWS_ORGANIZATION_ID" --region "$CLI_REGION" \
             --member-profile spoke-read "${org_args[@]}" \

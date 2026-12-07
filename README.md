@@ -2,7 +2,7 @@
 
 Read-only AWS inventory for a Freshservice retirement ticket. Freshservice holds the request, approvals, and evidence links. GitHub Actions runs the collector. The owning teams handle backups, shared network changes, AFT/Control Tower offboarding, the quarantine OU move, and closure.
 
-Building the working repo on your computer? Start with the [project structure and workflow diagram](docs/project-structure.md). It shows which files to copy and where each piece runs.
+Building the company project on your computer? Use the [copy-by-hand layout and workflow diagram](docs/project-structure.md). Start with the root-level `inventory.py` from this repo.
 
 ## 1. Set up the Freshservice ticket automation
 
@@ -19,11 +19,11 @@ On your existing ticket form, use fields for the **12-digit AWS account ID**, ac
 
 Start with the existing cross-account access that already reaches the member accounts. The account ID selects the member role. An Organizations metadata role is optional. The member profile itself can verify its organization ID. Have the operator verify OU and delegation in Freshservice when no separate Organizations profile is configured.
 
-If GitHub has an approved OIDC route into SharedServices, configure the existing approved entry role and member role name. If it does not, run the collector in the approved SharedServices execution environment for the pilot. The remediation role has IAM access-key write permissions, so validate use of a scoped read role before onboarding this repo to that path. The three templates in `iam/` are optional building blocks. If a new member role is needed, deploy it through one StackSet. [Full setup](docs/github-inventory.md)
+If GitHub has an approved OIDC route into SharedServices, configure the existing approved entry role and member role name. If it does not, run the collector in the approved SharedServices execution environment for the pilot. The remediation role has IAM access-key write permissions, so validate use of a scoped read role before onboarding this repo to that path. This project uses the existing member role deployment through the SharedServices StackSet. [Full setup](docs/github-inventory.md)
 
 ## 3. Configure the GitHub environment
 
-Create the protected `inventory` environment in the operational repo. Set `AWS_ORGANIZATION_ID`, `INVENTORY_RUNNER_ROLE_ARN`, and `MEMBER_INVENTORY_ROLE_NAME` for your approved access path. The existing default member role name is `AccountInventoryRead`. Set `ORGANIZATIONS_READ_ROLE_ARN` only to also collect account state, OU, and delegation. See the [GitHub setup guide](docs/github-inventory.md#use-the-same-path-from-github) for runner and Region options. The workflow must be on the default branch for **Run workflow**.
+Create the protected `inventory` environment in the operational repo. Set `AWS_ORGANIZATION_ID`, `INVENTORY_RUNNER_ROLE_ARN`, and `MEMBER_INVENTORY_ROLE_NAME` for your approved access path. Enter the approved existing member role name explicitly. Set `ORGANIZATIONS_READ_ROLE_ARN` only to also collect account state, OU, and delegation. See the [GitHub setup guide](docs/github-inventory.md#use-the-same-path-from-github) for runner and Region options. The workflow must be on the default branch for **Run workflow**.
 
 ## 4. Run the inventory and attach evidence
 
@@ -60,7 +60,7 @@ Use Python 3.11+, AWS CLI v2, and existing authenticated read profiles. Replace 
 
 ```bash
 mkdir -p evidence
-python3 reference/inventory.py \
+python3 inventory.py \
   --ticket-id SR-12345 \
   --organization-id o-example1234 --account-id 000000000001 \
   --member-profile spoke-read \
@@ -73,7 +73,7 @@ Exit code 0 means the scoped reads completed. When an Organizations profile is s
 
 ## Files to start with
 
-- [`reference/inventory.py`](reference/inventory.py) is the working inventory command.
+- [`inventory.py`](inventory.py) is the working inventory command.
 - [`starter/inventory.py`](starter/inventory.py) is the exercise. Follow the [learning guide](docs/learn.md) alongside it.
 - [`examples/inventory.json`](examples/inventory.json) is a fictional report. [Tests](tests/test_inventory.py) use mocked AWS responses.
 - [Lucidchart prompt](docs/lucidchart-prompt.txt) shows both routine operations and setup.
