@@ -4,14 +4,23 @@ Read-only AWS inventory for a Freshservice retirement ticket. Freshservice holds
 
 Building the company project on your computer? Use the [copy-by-hand layout and workflow diagram](docs/project-structure.md). Start with the root-level `inventory.py` from this repo.
 
+Want to understand the code? Start with the [file-by-file and function-by-function guide](docs/code-guide.md).
+
 ## 1. Set up the Freshservice ticket automation
 
 Use a **ticket routing workflow** first. This assigns the ticket to SysOps. The assignee verifies the account ID and starts the GitHub inventory run manually.
 
+```text
+Ticket created → matches the account retirement request? → yes → assign to SysOps
+                                                        → no  → leave normal routing in place
+
+SysOps verifies the account ID → starts GitHub inventory → records the evidence in Freshservice
+```
+
 1. In Freshservice, open **Admin → Automation & Productivity → Automations → Workflow Automator**. In a multi-workspace setup, choose the workspace where your AWS retirement requests land. Create a **Ticket** workflow named `AWS account retirement intake`.
 2. Add the **Event** node for **Ticket is created**. Add a **Condition** that identifies only your existing retirement request. For a catalog request, check **Type is Service Request** and **requested service item includes your AWS Account Retirement item**. If your team uses a category or custom ticket field instead, use that exact field and value. Use the actual item or field in your tenant.
 3. Add an **Action** to assign the ticket to the **SysOps** group. For the pilot, also assign the agent who owns the work. Use the existing approval workflow and ticket status. This routing rule only assigns ownership.
-4. Test a matching retirement request and a regular ticket in the appropriate workspace. Verify the matching ticket routes to SysOps and the regular ticket follows its normal route. If the rule doesn't run, check the event, condition values, rule order, and **Workflow Automator → Execution Logs**. Activate the rule after reviewing the pilot behavior.
+4. Validate the rule in a Freshservice test workspace if available. Otherwise, activate the narrowly scoped rule and submit a test account retirement request using the exact item or field you matched. Verify it routes to SysOps. Submit a regular test ticket and verify it follows its normal route. If the rule doesn't run, check the event, condition values, rule order, and **Workflow Automator → Execution Logs**.
 
 On your existing ticket form, use fields for the **12-digit AWS account ID**, account name or alias, environment, and owner. If the ticket was raised before the routing rule existed, assign it manually. There is no Freshservice API credential or webhook required for this setup. [Freshservice Workflow Automator](https://support.freshservice.com/support/solutions/articles/232139-workflow-automator-an-overview)
 
@@ -72,6 +81,8 @@ python3 -m unittest discover -s tests -v
 Exit code 0 means the scoped reads completed. When an Organizations profile is supplied, the parent OU must also have remained stable. Exit code 2 produces an incomplete report. Exit code 1 means the command failed. The collector scans enabled Regions and the global services listed in the code. Owners verify resources outside that scope, including hub dependencies.
 
 ## Files to start with
+
+The [code guide](docs/code-guide.md) explains every Python function, each GitHub Actions step, and what each test proves.
 
 - [`inventory.py`](inventory.py) is the working inventory command.
 - [`starter/inventory.py`](starter/inventory.py) is the exercise. Follow the [learning guide](docs/learn.md) alongside it.
