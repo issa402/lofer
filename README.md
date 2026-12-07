@@ -2,6 +2,8 @@
 
 Read-only AWS inventory for a Freshservice retirement ticket. Freshservice holds the request, approvals, and evidence links. GitHub Actions runs the collector. The owning teams handle backups, shared network changes, AFT/Control Tower offboarding, the quarantine OU move, and closure.
 
+Building the working repo on your computer? Start with the [project structure and workflow diagram](docs/project-structure.md). It shows which files to copy and where each piece runs.
+
 ## 1. Set up the Freshservice ticket automation
 
 Use a **ticket routing workflow** first. This assigns the ticket to SysOps. The assignee verifies the account ID and starts the GitHub inventory run manually.
