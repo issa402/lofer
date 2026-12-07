@@ -1,0 +1,8 @@
+# Cache files created by Python.
+__pycache__/
+*.pyc
+
+# Keep live evidence and any real account cases out of source control.
+evidence/
+local-cases/
+.venv/

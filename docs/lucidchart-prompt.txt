@@ -1,0 +1,28 @@
+Create a detailed, landscape swimlane diagram called “AWS Account Retirement — Freshservice Intake, GitHub Inventory, and AWS Role Access.” Use generic example account IDs and role labels. Show two horizontal sections called One-Time Setup and Per-Ticket Workflow. Use dashed arrows for IAM trust or policy references and solid arrows for workflow execution. Use blue for ticket handling, purple for GitHub, orange for AWS IAM and AWS reads, green for review evidence, and red for blocked or incomplete results. Label every decision arrow Yes or No.
+
+Swimlanes from left to right:
+1. Freshservice and SysOps operator
+2. SysOps GitHub repository and Actions runner
+3. AWS SharedServices account
+4. AWS Organizations management or authorized delegated-admin account
+5. Target AWS member account
+6. Platform, hub, Control Tower, and closure owners
+
+ONE-TIME SETUP
+1. In the GitHub lane, place “Choose one existing or new SysOps repo. Add the inventory workflow and Python collector. Create GitHub environment inventory and restrict it to the approved branch.”
+2. In the SharedServices lane, place “Verify the GitHub OIDC provider in SharedServices. Deploy AccountRetirementInventoryRunner. Trust the exact GitHub repo and inventory environment, with audience sts.amazonaws.com.” A dotted line from the GitHub environment to the runner role says “OIDC trust. Temporary credentials.”
+3. In the SharedServices lane add “Allow sts:AssumeRole on one Organizations read-role ARN and exact AccountInventoryRead ARNs for approved member accounts.” Draw separate dashed lines to the two destination roles.
+4. In the Organizations lane add “Deploy AccountRetirementOrganizationsRead. Trust only the SharedServices runner role. Allow Organizations read APIs for membership, parent OU, and delegations.”
+5. In the member lane add “Deploy AccountInventoryRead to the approved pilot account, then to approved spokes with the normal StackSet process. Trust only the SharedServices runner role. Allow the required list and describe APIs.”
+6. Add a note: “The same member-role setup works for AFT and console-created accounts. The application deployment admin roles and existing remediation role are separate. A registry or ticket ID identifies an account; IAM grants access.”
+
+PER-TICKET WORKFLOW
+1. Freshservice: “Account retirement ticket enters SysOps queue. Existing ticket approvals remain in Freshservice. Confirm the exact AWS account ID and owner.” Arrow to “Start Collect AWS retirement inventory manually with account ID and ticket reference.”
+2. GitHub: “Validate input. Get an OIDC token for the inventory environment.” Arrow to SharedServices: “Assume AccountRetirementInventoryRunner via STS. Receive temporary credentials.”
+3. GitHub: “Set two temporary AWS CLI profiles. org-read selects the configured Organizations read role. spoke-read builds the destination role ARN from the ticket’s 12-digit account ID and fixed role name AccountInventoryRead.”
+4. Organizations: “Verify organization ID and account membership. Reject the management account as a target. Read parent OU and delegated-administrator information.” Decision “Organization and account match?” No leads to “Stop and record the error.” Yes leads to the member account lane.
+5. Member account: “Assume AccountInventoryRead in the selected account.” Decision “Role exists and IAM permits both sides of AssumeRole?” No leads to “Stop. Platform owner checks allowlist, trust, StackSet deployment, or approved SSO fallback.” Yes leads to “STS GetCallerIdentity matches the ticket account ID?” No leads to “Stop before scanning.” Yes leads to “Scan enabled Regions for EC2, RDS, EKS, networking, and other listed services. Read S3 and Route 53 once.”
+6. GitHub: “Write inventory.json with ticket reference, actual account, Regions, resource identifiers, and read errors.” Decision “All reads complete and parent OU unchanged?” Yes goes to “Upload inventory artifact. SysOps assignee manually links the run and attaches or links the report in Freshservice.” No goes to “Upload incomplete evidence if available; fail the job for review.”
+7. In the human/platform lane, place a side box connected from the ticket evidence review: “Open AWS Control Tower in the Organizations management account, in the landing zone home Region. Organization page → locate the account → verify enrollment. Check landing zone auto-enrollment settings before moving to quarantine.” Draw a dashed annotation labeled “Operator check, separate from Organizations OU/API checks.”
+8. Human/platform lane: Decision “Is this account managed by AFT today?” Yes goes to “AFT owner handles the account request, pipeline, and state.” No goes to “Console or other manual account follows the common runbook.” Show a separate task for the owner of workload or hub Terraform if it manages cleanup resources. Note that Control Tower enrollment is an independent decision on every branch.
+9. Show three owner tasks feeding evidence into Freshservice: “Data and backup owners create approved copies and test restore,” “Hub owners remove approved routes, shares, or attachments,” and “Authorized Organizations operator moves the account to the quarantine OU after prerequisite checks.” Merge them into “Verify evidence and approvals in Freshservice.” End with “Authorized operator performs Organizations closure in the approved change window and records evidence.” Do not draw an automatic arrow from GitHub to closure.

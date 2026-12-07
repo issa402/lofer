@@ -1,0 +1,112 @@
+name: Collect AWS retirement inventory
+
+# Freshservice remains the approval record. SysOps starts this read-only job manually.
+on:
+  workflow_dispatch:
+    inputs:
+      ticket_id:
+        description: Freshservice ticket number or reference
+        required: true
+        type: string
+      account_id:
+        description: Verified 12-digit AWS member account ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  collect:
+    # The same environment name is part of the AWS trust policy.
+    environment: inventory
+    runs-on: ${{ vars.INVENTORY_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 55
+    env:
+      TICKET_ID: ${{ inputs.ticket_id }}
+      MEMBER_ACCOUNT_ID: ${{ inputs.account_id }}
+      AWS_ORGANIZATION_ID: ${{ vars.AWS_ORGANIZATION_ID }}
+      INVENTORY_RUNNER_ROLE_ARN: ${{ vars.INVENTORY_RUNNER_ROLE_ARN }}
+      ORGANIZATIONS_READ_ROLE_ARN: ${{ vars.ORGANIZATIONS_READ_ROLE_ARN }}
+      CLI_REGION: ${{ vars.INVENTORY_REGION || 'us-east-1' }}
+
+    steps:
+      - name: Validate the request and environment settings
+        shell: bash
+        run: |
+          # Treat ticket values as data. The target role name is fixed below.
+          [[ "$MEMBER_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo "Enter a 12-digit member account ID."; exit 1; }
+          [[ "$TICKET_ID" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || { echo "Enter a ticket ID such as SR-12345."; exit 1; }
+          [[ "$AWS_ORGANIZATION_ID" =~ ^o-[a-z0-9]{10,32}$ ]] || { echo "Set AWS_ORGANIZATION_ID."; exit 1; }
+          [[ "$INVENTORY_RUNNER_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/AccountRetirementInventoryRunner$ ]] || {
+            echo "Set INVENTORY_RUNNER_ROLE_ARN to the SharedServices role output."
+            exit 1
+          }
+          [[ "$ORGANIZATIONS_READ_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/AccountRetirementOrganizationsRead$ ]] || {
+            echo "Set ORGANIZATIONS_READ_ROLE_ARN to the Organizations role output."
+            exit 1
+          }
+          [[ "$CLI_REGION" =~ ^[a-z]{2}(-[a-z0-9]+)+-[0-9]+$ ]] || { echo "Set a valid CLI Region."; exit 1; }
+
+      - name: Check out the inventory code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Get temporary SharedServices credentials through OIDC
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ env.INVENTORY_RUNNER_ROLE_ARN }}
+          role-session-name: account-retirement-${{ github.run_id }}
+          aws-region: ${{ env.CLI_REGION }}
+          role-duration-seconds: 3600
+          unset-current-credentials: true
+
+      - name: Verify identity and collect inventory
+        id: inventory
+        shell: bash
+        run: |
+          aws --version
+          # The runner's OIDC credentials are the source for both AssumeRole profiles.
+          # Keep the CLI configuration and any session cache in a temporary directory.
+          umask 077
+          aws_home=$(mktemp -d "$RUNNER_TEMP/retirement-inventory.XXXXXXXX")
+          trap 'rm -rf -- "$aws_home"' EXIT
+          export HOME="$aws_home"
+          export AWS_CONFIG_FILE="$aws_home/config"
+          export AWS_SHARED_CREDENTIALS_FILE="$aws_home/credentials"
+          unset AWS_PROFILE AWS_DEFAULT_PROFILE
+          cat > "$AWS_CONFIG_FILE" <<EOF
+          [profile org-read]
+          role_arn = $ORGANIZATIONS_READ_ROLE_ARN
+          credential_source = Environment
+          role_session_name = retirement-org-${GITHUB_RUN_ID}
+
+          [profile spoke-read]
+          role_arn = arn:aws:iam::$MEMBER_ACCOUNT_ID:role/AccountInventoryRead
+          credential_source = Environment
+          role_session_name = retirement-spoke-${GITHUB_RUN_ID}
+          EOF
+
+          mkdir -p evidence
+          status=0
+          python3 reference/inventory.py \
+            --ticket-id "$TICKET_ID" --account-id "$MEMBER_ACCOUNT_ID" \
+            --organization-id "$AWS_ORGANIZATION_ID" --region "$CLI_REGION" \
+            --organization-profile org-read --member-profile spoke-read \
+            --output evidence/inventory.json --summary "$GITHUB_STEP_SUMMARY" || status=$?
+
+          # Preserve partial reports for review. Exit 2 keeps an incomplete run visible.
+          if [[ -f evidence/inventory.json ]]; then
+            echo "report_created=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+      - name: Upload the inventory evidence
+        if: ${{ !cancelled() && steps.inventory.outputs.report_created == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retirement-inventory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/inventory.json
+          if-no-files-found: error

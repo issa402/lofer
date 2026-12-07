@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Read-only inventory role for approved members in the retirement pilot.
+
+Parameters:
+  InventoryRunnerRoleArn:
+    Type: String
+    Description: SharedServices inventory runner ARN from the approved design.
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountRetirementInventoryRunner$'
+
+Resources:
+  MemberInventoryRead:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: AccountInventoryRead
+      MaxSessionDuration: 3600
+      # This role trusts one SharedServices principal, regardless of how the member was created.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref InventoryRunnerRoleArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadRetirementInventory
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Match the list and describe calls in reference/inventory.py.
+              # Account-wide inventory includes APIs that require Resource "*".
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeRegions
+                  - ec2:DescribeInstances
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeNatGateways
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeTransitGatewayAttachments
+                  - ec2:DescribeVpcPeeringConnections
+                  - ec2:DescribeVpnConnections
+                  - ec2:DescribeVpcEndpoints
+                  - directconnect:DescribeConnections
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                  - eks:ListClusters
+                  - lambda:ListFunctions
+                  - redshift:DescribeClusters
+                  - es:ListDomainNames
+                  - s3:ListAllMyBuckets
+                  - route53:ListHostedZones
+                Resource: '*'
+
+Outputs:
+  RoleArn:
+    Description: Add this exact ARN to the SharedServices runner allowlist.
+    Value: !GetAtt MemberInventoryRead.Arn

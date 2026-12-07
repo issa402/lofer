@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SharedServices entry role for a single approved GitHub inventory workflow.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Description: Case-sensitive GitHub owner/repository containing the retirement workflow.
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  OrganizationsReadRoleArn:
+    Type: String
+    Description: Output from the Organizations read-role template.
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountRetirementOrganizationsRead$'
+  ApprovedSpokeRoleArns:
+    Type: CommaDelimitedList
+    Description: Explicit AccountInventoryRead role ARN for each approved member account.
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountInventoryRead$'
+
+Resources:
+  InventoryRunner:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: AccountRetirementInventoryRunner
+      MaxSessionDuration: 3600
+      # Use the existing GitHub.com OIDC provider in SharedServices.
+      # The inventory environment should restrict which branches can deploy to it.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:inventory
+      Policies:
+        - PolicyName: AssumeInventoryReadRoles
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Ref OrganizationsReadRoleArn
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Ref ApprovedSpokeRoleArns
+
+Outputs:
+  RoleArn:
+    Description: Set the INVENTORY_RUNNER_ROLE_ARN GitHub environment variable to this ARN.
+    Value: !GetAtt InventoryRunner.Arn

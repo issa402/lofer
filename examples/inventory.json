@@ -1,0 +1,27 @@
+{
+  "collected_at": "2027-02-10T15:00:00+00:00",
+  "organization_id": "o-example1234",
+  "management_account_id": "000000000002",
+  "account_id": "000000000001",
+  "ticket_id": "SR-12345",
+  "account_name": "example-dev-spoke",
+  "account_state": "ACTIVE",
+  "parent_id": "r-example",
+  "parent_stable": true,
+  "delegated_administrator": false,
+  "delegated_services": [],
+  "callers": {
+    "organization": "arn:aws:iam::000000000002:role/ExampleOrgRead",
+    "member": "arn:aws:iam::000000000001:role/ExampleInventoryRead"
+  },
+  "collection_complete": true,
+  "regions": {
+    "us-east-1": {
+      "rds_instances": {"status": "ok", "resources": []},
+      "ebs_volumes": {"status": "ok", "resources": []}
+    }
+  },
+  "global_resources": {
+    "s3_buckets": {"status": "ok", "resources": []}
+  }
+}
