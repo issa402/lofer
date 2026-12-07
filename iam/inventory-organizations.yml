@@ -4,8 +4,8 @@ Description: Read organization and account metadata for retirement inventory.
 Parameters:
   InventoryRunnerRoleArn:
     Type: String
-    Description: SharedServices inventory runner ARN from the approved design.
-    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountRetirementInventoryRunner$'
+    Description: Exact ARN of the approved SharedServices role, existing or new.
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$'
 
 Resources:
   OrganizationsRead:

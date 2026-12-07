@@ -1,11 +1,11 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Read-only inventory role for approved members in the retirement pilot.
+Description: Optional read-only role for approved members. Use one StackSet to deploy it across spokes.
 
 Parameters:
   InventoryRunnerRoleArn:
     Type: String
-    Description: SharedServices inventory runner ARN from the approved design.
-    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountRetirementInventoryRunner$'
+    Description: Exact ARN of the approved SharedServices role, existing or new.
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$'
 
 Resources:
   MemberInventoryRead:
@@ -30,6 +30,7 @@ Resources:
               # Account-wide inventory includes APIs that require Resource "*".
               - Effect: Allow
                 Action:
+                  - organizations:DescribeOrganization
                   - ec2:DescribeRegions
                   - ec2:DescribeInstances
                   - ec2:DescribeVolumes

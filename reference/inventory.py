@@ -78,20 +78,8 @@ def scan(profile, region, operations):
     return results
 
 
-def collect(account_id, organization_id, organization_profile, member_profile, region):
-    """Verify organization and account context before collecting the inventory."""
-    org_caller = identity(organization_profile, region)
-    if not org_caller["Arn"].startswith("arn:aws:"):
-        raise InventoryError("This collector supports the commercial AWS partition.")
-
-    organization = aws(
-        organization_profile, region, "organizations", "describe-organization"
-    )["Organization"]
-    if organization["Id"] != organization_id:
-        raise InventoryError("The Organizations profile points to a different organization.")
-    if organization["MasterAccountId"] == account_id:
-        raise InventoryError("The target is the organization management account.")
-
+def read_organization_details(organization_profile, region, account_id):
+    """Collect optional OU, account state, and delegated administrator evidence."""
     account = aws(
         organization_profile, region, "organizations", "describe-account",
         "--account-id", account_id,
@@ -116,7 +104,42 @@ def collect(account_id, organization_id, organization_profile, member_profile, r
             "--account-id", account_id,
         )["DelegatedServices"]
 
-    member = identity(member_profile, region)
+    return account, parents, is_delegated_admin, delegated
+
+
+def collect(account_id, organization_id, organization_profile, member_profile, region):
+    """Verify organization and account context before collecting the inventory."""
+    org_caller = None
+    member = None
+    if organization_profile:
+        org_caller = identity(organization_profile, region)
+        caller = org_caller
+    else:
+        # An ordinary member can describe its own organization. It needs no
+        # separate Organizations role to prove membership for this inventory.
+        member = identity(member_profile, region)
+        if member["Account"] != account_id:
+            raise InventoryError("The member profile does not resolve to the requested AWS account.")
+        caller = member
+    if not caller["Arn"].startswith("arn:aws:"):
+        raise InventoryError("This collector supports the commercial AWS partition.")
+
+    organization = aws(
+        organization_profile or member_profile, region, "organizations", "describe-organization"
+    )["Organization"]
+    if organization["Id"] != organization_id:
+        raise InventoryError("The AWS profile points to a different organization.")
+    if organization["MasterAccountId"] == account_id:
+        raise InventoryError("The target is the organization management account.")
+
+    account, parents, is_delegated_admin, delegated = {}, None, None, None
+    if organization_profile:
+        account, parents, is_delegated_admin, delegated = read_organization_details(
+            organization_profile, region, account_id
+        )
+
+    if member is None:
+        member = identity(member_profile, region)
     if member["Account"] != account_id or not member["Arn"].startswith("arn:aws:"):
         raise InventoryError("The member profile does not resolve to the requested AWS account.")
 
@@ -135,22 +158,27 @@ def collect(account_id, organization_id, organization_profile, member_profile, r
     all_results = [*regional.values(), global_resources]
     complete = all(entry["status"] == "ok" for area in all_results for entry in area.values())
 
-    # The second parent read can expose a move that occurred during collection.
-    ending_parents = aws(
-        organization_profile, region, "organizations", "list-parents", "--child-id", account_id
-    )["Parents"]
+    # Only report an OU stability result if the organization profile checked it twice.
+    parent_stable = None
+    if organization_profile:
+        ending_parents = aws(
+            organization_profile, region, "organizations", "list-parents", "--child-id", account_id
+        )["Parents"]
+        parent_stable = parents == ending_parents
     return {
         "collected_at": datetime.now(timezone.utc).isoformat(),
         "organization_id": organization_id,
         "management_account_id": organization["MasterAccountId"],
-        "account_id": account["Id"],
-        "account_name": account["Name"],
-        "account_state": account["State"],
-        "parent_id": parents[0]["Id"],
-        "parent_stable": parents == ending_parents,
+        "account_id": member["Account"],
+        "account_name": account.get("Name"),
+        "account_state": account.get("State"),
+        "parent_id": parents[0]["Id"] if parents else None,
+        "parent_stable": parent_stable,
         "delegated_administrator": is_delegated_admin,
-        "delegated_services": [service["ServicePrincipal"] for service in delegated],
-        "callers": {"organization": org_caller["Arn"], "member": member["Arn"]},
+        "delegated_services": (
+            [service["ServicePrincipal"] for service in delegated] if delegated is not None else None
+        ),
+        "callers": {"organization": org_caller["Arn"] if org_caller else None, "member": member["Arn"]},
         "collection_complete": complete,
         "regions": regional,
         "global_resources": global_resources,
@@ -187,7 +215,12 @@ def write_job_summary(path, report, complete):
     results = [*report["regions"].values(), report["global_resources"]]
     failed_reads = sum(entry["status"] != "ok"
                        for result in results for entry in result.values())
-    parent_status = "Unchanged" if report["parent_stable"] else "Changed during inventory"
+    # A null value means the operator should verify the OU in Freshservice.
+    parent_status = {
+        True: "Unchanged",
+        False: "Changed during inventory",
+        None: "Not checked — verify separately in Organizations",
+    }[report["parent_stable"]]
     result = "Complete (scoped inventory)" if complete else "Incomplete — review required"
     lines = [
         "## Freshservice inventory handoff",
@@ -214,7 +247,10 @@ def main(argv=None):
     parser.add_argument("--account-id", type=account_id, required=True)
     parser.add_argument("--ticket-id", type=ticket_id, help="Freshservice reference for the report.")
     parser.add_argument("--organization-id", type=organization_id, required=True)
-    parser.add_argument("--organization-profile", required=True)
+    parser.add_argument(
+        "--organization-profile",
+        help="Optional Organizations read profile for OU, account state, and delegation details.",
+    )
     parser.add_argument("--member-profile", required=True)
     parser.add_argument("--region", default="us-east-1", help="Bootstrap AWS CLI Region.")
     parser.add_argument("--output", type=Path, required=True, help="Path to a new JSON file.")
@@ -228,7 +264,7 @@ def main(argv=None):
             # Record the reference as evidence. Freshservice owns the ticket and approvals.
             report["ticket_id"] = args.ticket_id
         write_report(args.output, report)
-        complete = report["collection_complete"] and report["parent_stable"]
+        complete = report["collection_complete"] and report["parent_stable"] is not False
         if args.summary is not None:
             write_job_summary(args.summary, report, complete)
     except (InventoryError, OSError, KeyError, TypeError) as exc:

@@ -15,34 +15,20 @@ Use a **ticket routing workflow** first. This assigns the ticket to SysOps. The 
 
 On your existing ticket form, use fields for the **12-digit AWS account ID**, account name or alias, environment, and owner. If the ticket was raised before the routing rule existed, assign it manually. There is no Freshservice API credential or webhook required for this setup. [Freshservice Workflow Automator](https://support.freshservice.com/support/solutions/articles/232139-workflow-automator-an-overview)
 
-## 2. Have the platform owner deploy the AWS read roles
+## 2. Use the existing SharedServices route
 
-Pick one approved non-production spoke for the pilot. Use one private SysOps GitHub repo for this project. The AWS roles live in their respective accounts.
+Start with the existing cross-account access that already reaches the member accounts. The account ID selects the member role. An Organizations metadata role is optional. The member profile itself can verify its organization ID. Have the operator verify OU and delegation in Freshservice when no separate Organizations profile is configured.
 
-1. In **SharedServices → IAM → Identity providers**, verify the GitHub.com OIDC provider at `token.actions.githubusercontent.com`. An AWS administrator can set up the provider if necessary. The runner template references it.
-2. In SharedServices, deploy [`iam/inventory-runner.yml`](iam/inventory-runner.yml). Set the exact GitHub `OWNER/REPO`, the intended Organizations read-role ARN, and the exact `AccountInventoryRead` ARN for the pilot spoke. The GitHub trust is limited to that repo's `inventory` environment. The role's cross-account permissions are limited to the specified role ARNs.
-3. Take the runner role ARN from the stack output. Deploy [`iam/inventory-organizations.yml`](iam/inventory-organizations.yml) in the Organizations management account or an authorized delegated-admin account, and [`iam/inventory-member.yml`](iam/inventory-member.yml) in the pilot spoke. Both take the runner role ARN. Review the named IAM roles when deploying these templates. For broader rollout use the platform team's normal StackSet process. Include only approved spoke role ARNs in the SharedServices allowlist.
-
-In this example, Terraform-created accounts use AFT. AFT and console-created accounts use the same inventory path when the spoke role and allowlist entry are present. The existing remediation roles remain distinct from these inventory roles. [Detailed role setup](docs/github-inventory.md)
+If GitHub has an approved OIDC route into SharedServices, configure the existing approved entry role and member role name. If it does not, run the collector in the approved SharedServices execution environment for the pilot. The remediation role has IAM access-key write permissions, so validate use of a scoped read role before onboarding this repo to that path. The three templates in `iam/` are optional building blocks. If a new member role is needed, deploy it through one StackSet. [Full setup](docs/github-inventory.md)
 
 ## 3. Configure the GitHub environment
 
-In the SysOps repository, go to **Settings → Environments** and create `inventory`. Restrict the environment to your approved branch. Add these **environment variables**.
-
-| Variable | Value |
-| --- | --- |
-| `AWS_ORGANIZATION_ID` | Your verified AWS Organizations ID beginning with `o-`. |
-| `INVENTORY_RUNNER_ROLE_ARN` | The role ARN output from the SharedServices runner stack. |
-| `ORGANIZATIONS_READ_ROLE_ARN` | The role ARN output from the Organizations read stack. |
-| `INVENTORY_REGION` | Optional AWS CLI bootstrap Region. Defaults to `us-east-1`. |
-| `INVENTORY_RUNNER_LABEL` | Optional approved Linux runner label. Defaults to `ubuntu-latest`. It needs Python 3 and AWS CLI v2. |
-
-Place [the workflow](.github/workflows/aws-inventory.yml) at the repo root under `.github/workflows/`, with `reference/inventory.py` in the expected path. Once the workflow is on the default branch, GitHub shows the **Run workflow** button. GitHub exchanges its OIDC token for temporary AWS credentials at runtime. The variables above contain identifiers, so there's no AWS access key to paste. [GitHub OIDC for AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+Create the protected `inventory` environment in the operational repo. Set `AWS_ORGANIZATION_ID`, `INVENTORY_RUNNER_ROLE_ARN`, and `MEMBER_INVENTORY_ROLE_NAME` for your approved access path. The existing default member role name is `AccountInventoryRead`. Set `ORGANIZATIONS_READ_ROLE_ARN` only to also collect account state, OU, and delegation. See the [GitHub setup guide](docs/github-inventory.md#use-the-same-path-from-github) for runner and Region options. The workflow must be on the default branch for **Run workflow**.
 
 ## 4. Run the inventory and attach evidence
 
 1. Open the Freshservice request. Confirm the exact account ID in AWS Organizations and compare it to the ticket. In GitHub open **Actions → Collect AWS retirement inventory → Run workflow**. Enter the Freshservice reference, for example `SR-12345`, and the verified 12-digit member account ID.
-2. Read the run's **Freshservice inventory handoff** summary. It gives the ticket, the identity AWS returned, the result, Regions scanned, failed reads, and whether the parent OU changed. The **Artifacts** section contains `inventory.json` when the collector produced a report.
+2. Read the run's **Freshservice inventory handoff** summary. It gives the ticket, the identity AWS returned, the result, Regions scanned, failed reads, and whether the parent OU changed when that check is enabled. The **Artifacts** section contains `inventory.json` when the collector produced a report.
 3. In Freshservice, add an internal note linking the GitHub run. Attach the report if approved for your ticket, or link the retained copy in your team's evidence location. A GitHub artifact expires under your repository's retention settings, so keep the approved audit copy for the retention period required by the change process.
 4. If the run reports **Incomplete**, retain the report and resolve the errors with the owners. An `AccessDenied` result does not establish an empty account. If no report was generated, inspect the failed Actions step for OIDC, role trust, organization mismatch, or target account mismatch.
 
@@ -77,13 +63,13 @@ mkdir -p evidence
 python3 reference/inventory.py \
   --ticket-id SR-12345 \
   --organization-id o-example1234 --account-id 000000000001 \
-  --organization-profile org-read --member-profile spoke-read \
+  --member-profile spoke-read \
   --output evidence/spoke-inventory.json --summary evidence/handoff.md
 
 python3 -m unittest discover -s tests -v
 ```
 
-Exit code 0 means the scoped reads completed and the parent was stable. Exit code 2 produces an incomplete report. Exit code 1 means the command failed. The collector scans enabled Regions and the global services listed in the code. Owners verify resources outside that scope, including hub dependencies.
+Exit code 0 means the scoped reads completed. When an Organizations profile is supplied, the parent OU must also have remained stable. Exit code 2 produces an incomplete report. Exit code 1 means the command failed. The collector scans enabled Regions and the global services listed in the code. Owners verify resources outside that scope, including hub dependencies.
 
 ## Files to start with
 

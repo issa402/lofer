@@ -29,22 +29,28 @@ jobs:
       AWS_ORGANIZATION_ID: ${{ vars.AWS_ORGANIZATION_ID }}
       INVENTORY_RUNNER_ROLE_ARN: ${{ vars.INVENTORY_RUNNER_ROLE_ARN }}
       ORGANIZATIONS_READ_ROLE_ARN: ${{ vars.ORGANIZATIONS_READ_ROLE_ARN }}
+      MEMBER_INVENTORY_ROLE_NAME: ${{ vars.MEMBER_INVENTORY_ROLE_NAME || 'AccountInventoryRead' }}
       CLI_REGION: ${{ vars.INVENTORY_REGION || 'us-east-1' }}
 
     steps:
       - name: Validate the request and environment settings
         shell: bash
         run: |
-          # Treat ticket values as data. The target role name is fixed below.
+          # The ticket selects the account. An approved environment setting supplies the role name.
           [[ "$MEMBER_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo "Enter a 12-digit member account ID."; exit 1; }
           [[ "$TICKET_ID" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || { echo "Enter a ticket ID such as SR-12345."; exit 1; }
           [[ "$AWS_ORGANIZATION_ID" =~ ^o-[a-z0-9]{10,32}$ ]] || { echo "Set AWS_ORGANIZATION_ID."; exit 1; }
-          [[ "$INVENTORY_RUNNER_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/AccountRetirementInventoryRunner$ ]] || {
-            echo "Set INVENTORY_RUNNER_ROLE_ARN to the SharedServices role output."
+          role_arn_pattern='^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$'
+          [[ "$INVENTORY_RUNNER_ROLE_ARN" =~ $role_arn_pattern ]] || {
+            echo "Set INVENTORY_RUNNER_ROLE_ARN to the approved SharedServices OIDC role."
             exit 1
           }
-          [[ "$ORGANIZATIONS_READ_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/AccountRetirementOrganizationsRead$ ]] || {
-            echo "Set ORGANIZATIONS_READ_ROLE_ARN to the Organizations role output."
+          [[ "$MEMBER_INVENTORY_ROLE_NAME" =~ ^[A-Za-z0-9_+=,.@-]{1,64}$ ]] || {
+            echo "Set MEMBER_INVENTORY_ROLE_NAME to the approved member role name."
+            exit 1
+          }
+          [[ -z "$ORGANIZATIONS_READ_ROLE_ARN" || "$ORGANIZATIONS_READ_ROLE_ARN" =~ $role_arn_pattern ]] || {
+            echo "If used, ORGANIZATIONS_READ_ROLE_ARN must be an IAM role ARN."
             exit 1
           }
           [[ "$CLI_REGION" =~ ^[a-z]{2}(-[a-z0-9]+)+-[0-9]+$ ]] || { echo "Set a valid CLI Region."; exit 1; }
@@ -68,7 +74,7 @@ jobs:
         shell: bash
         run: |
           aws --version
-          # The runner's OIDC credentials are the source for both AssumeRole profiles.
+          # The runner's OIDC credentials are the source for the spoke and optional org profiles.
           # Keep the CLI configuration and any session cache in a temporary directory.
           umask 077
           aws_home=$(mktemp -d "$RUNNER_TEMP/retirement-inventory.XXXXXXXX")
@@ -78,23 +84,29 @@ jobs:
           export AWS_SHARED_CREDENTIALS_FILE="$aws_home/credentials"
           unset AWS_PROFILE AWS_DEFAULT_PROFILE
           cat > "$AWS_CONFIG_FILE" <<EOF
+          [profile spoke-read]
+          role_arn = arn:aws:iam::$MEMBER_ACCOUNT_ID:role/$MEMBER_INVENTORY_ROLE_NAME
+          credential_source = Environment
+          role_session_name = retirement-spoke-${GITHUB_RUN_ID}
+          EOF
+          org_args=()
+          if [[ -n "$ORGANIZATIONS_READ_ROLE_ARN" ]]; then
+            cat >> "$AWS_CONFIG_FILE" <<EOF
+
           [profile org-read]
           role_arn = $ORGANIZATIONS_READ_ROLE_ARN
           credential_source = Environment
           role_session_name = retirement-org-${GITHUB_RUN_ID}
-
-          [profile spoke-read]
-          role_arn = arn:aws:iam::$MEMBER_ACCOUNT_ID:role/AccountInventoryRead
-          credential_source = Environment
-          role_session_name = retirement-spoke-${GITHUB_RUN_ID}
           EOF
+            org_args+=(--organization-profile org-read)
+          fi
 
           mkdir -p evidence
           status=0
           python3 reference/inventory.py \
             --ticket-id "$TICKET_ID" --account-id "$MEMBER_ACCOUNT_ID" \
             --organization-id "$AWS_ORGANIZATION_ID" --region "$CLI_REGION" \
-            --organization-profile org-read --member-profile spoke-read \
+            --member-profile spoke-read "${org_args[@]}" \
             --output evidence/inventory.json --summary "$GITHUB_STEP_SUMMARY" || status=$?
 
           # Preserve partial reports for review. Exit 2 keeps an incomplete run visible.

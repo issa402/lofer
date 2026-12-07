@@ -18,6 +18,33 @@ from inventory import InventoryError, collect, main, scan
 class InventoryTests(unittest.TestCase):
     @patch("inventory.scan")
     @patch("inventory.aws")
+    def test_existing_spoke_role_can_verify_membership_without_org_profile(self, aws, scan):
+        aws.side_effect = [
+            {"Account": "000000000001", "Arn": "arn:aws:iam::000000000001:role/SpokeRead"},
+            {"Organization": {"Id": "o-example1234", "MasterAccountId": "000000000002"}},
+            [{"RegionName": "us-east-1", "OptInStatus": "opt-in-not-required"}],
+        ]
+        scan.return_value = {"example": {"status": "ok", "resources": []}}
+        report = collect("000000000001", "o-example1234", None, "spoke-read", "us-east-1")
+        self.assertTrue(report["collection_complete"])
+        self.assertEqual(report["account_id"], "000000000001")
+        self.assertIsNone(report["parent_id"])
+        self.assertIsNone(report["parent_stable"])
+        self.assertIsNone(report["delegated_administrator"])
+        self.assertTrue(all(call.args[0] == "spoke-read" for call in aws.call_args_list))
+
+    @patch("inventory.aws")
+    def test_spoke_in_wrong_organization_stops_before_inventory(self, aws):
+        aws.side_effect = [
+            {"Account": "000000000001", "Arn": "arn:aws:iam::000000000001:role/SpokeRead"},
+            {"Organization": {"Id": "o-different123", "MasterAccountId": "000000000002"}},
+        ]
+        with self.assertRaisesRegex(InventoryError, "different organization"):
+            collect("000000000001", "o-example1234", None, "spoke-read", "us-east-1")
+        self.assertEqual(aws.call_count, 2)
+
+    @patch("inventory.scan")
+    @patch("inventory.aws")
     def test_enabled_regions_and_parent_change_are_recorded(self, aws, scan):
         aws.side_effect = [
             {"Arn": "arn:aws:iam::000000000002:role/OrgRead"},

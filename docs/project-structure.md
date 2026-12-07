@@ -1,6 +1,6 @@
 # Build the working AWS retirement inventory repo
 
-Use one private SysOps repository. GitHub Actions needs the workflow file and the Python collector at the paths shown below. Keep the IAM deployment templates and a short README with the project so the next operator can see where its AWS access comes from. The rest of the learning repo is useful reference material while you set it up.
+Use one private SysOps repository. GitHub Actions needs the workflow file and the Python collector at the paths shown below. Keep a short README with the project. The IAM templates are optional examples for access your existing SharedServices setup does not already provide. The rest of the learning repo is useful reference material while you set it up.
 
 ## 1. What to create on your computer
 
@@ -33,9 +33,9 @@ aws-account-retirement-ops/
 | `.gitignore` | Keeps generated reports, local account cases, Python caches, and local environments out of Git. The `evidence/` folder is created when a run needs it. |
 | `.github/workflows/aws-inventory.yml` | Adds **Actions → Collect AWS retirement inventory → Run workflow**. Accepts a ticket reference and account ID, signs in through OIDC, creates temporary AWS CLI profiles, runs the collector, and uploads the JSON report. |
 | `reference/inventory.py` | Checks Organizations and STS identities before reading resources. Uses AWS CLI v2 to scan enabled Regions plus the global checks. Writes the JSON and summarizes missing coverage or a parent OU change. |
-| `iam/inventory-runner.yml` | Deploy in **SharedServices**. Creates the entry role that trusts the approved GitHub repository and its `inventory` environment. Its policy names the exact destination role ARNs it can assume. |
-| `iam/inventory-organizations.yml` | Deploy in **Organizations management** or an authorized delegated-admin account that can perform all the required reads. Creates the role used for organization membership, OU, and delegation checks. |
-| `iam/inventory-member.yml` | Deploy in each **approved member account**. Creates `AccountInventoryRead`, which trusts the SharedServices runner. Use the same template for AFT and console-created accounts. |
+| `iam/inventory-runner.yml` | Optional in **SharedServices** if an approved GitHub entry role is missing. Creates the entry role that trusts the approved GitHub repository and its `inventory` environment. Its policy names the exact destination role ARNs it can assume. |
+| `iam/inventory-organizations.yml` | Optional in **Organizations management** or an authorized delegated admin for automatic OU, state, and delegation checks. Creates the role used for organization membership, OU, and delegation checks. |
+| `iam/inventory-member.yml` | Optional StackSet template if approved member accounts need a new read-only role. Creates `AccountInventoryRead`, which trusts the SharedServices runner. Use the same template for AFT and console-created accounts. |
 | `tests/test_inventory.py` | Optional for running the workflow. Keep it to test account verification, incomplete reads, and report output without contacting AWS. |
 
 ### Copy the files
@@ -98,9 +98,8 @@ EOF
 ## 2. Connect the working repo and AWS once
 
 1. **Freshservice.** Route your existing account retirement request type to SysOps using Workflow Automator. Use the existing ticket approvals. The operator verifies the target and starts inventory in GitHub. [Freshservice setup](../README.md#1-set-up-the-freshservice-ticket-automation)
-2. **SharedServices.** Verify the GitHub OIDC provider, then deploy `inventory-runner.yml` with the exact private GitHub repository name and intended destination role ARNs. The destination role ARNs can be entered before those roles exist.
-3. **Organizations and one pilot member.** Deploy `inventory-organizations.yml` and `inventory-member.yml` using the SharedServices runner ARN as the trusted principal. A member can be scanned when the runner policy allows its exact role ARN and the member role trusts that runner.
-4. **GitHub.** Create the `inventory` environment and restrict it to the approved branch. Set the environment variables `AWS_ORGANIZATION_ID`, `INVENTORY_RUNNER_ROLE_ARN`, and `ORGANIZATIONS_READ_ROLE_ARN`. The workflow defaults to `ubuntu-latest` and the bootstrap Region `us-east-1`. Use `INVENTORY_RUNNER_LABEL` or `INVENTORY_REGION` if your approved setup differs. Place the workflow on the repo’s default branch so GitHub exposes **Run workflow**.
+2. **SharedServices.** Reuse the existing approved route to the member accounts. Check separately whether the GitHub repository has an approved OIDC entry into it. The optional member template can be deployed through one StackSet if a new read-only role is needed.
+3. **GitHub.** Configure the approved entry role, member role name, and expected organization ID. Set an Organizations metadata role only if you want automatic OU and delegation checks. Use the existing approved execution environment if GitHub does not have access yet. [Setup options](github-inventory.md)
 
 ## 3. Follow one ticket through the system
 
@@ -116,26 +115,24 @@ sequenceDiagram
     FS->>Ops: Route the retirement request and record approvals
     Ops->>GH: Run inventory with ticket reference and verified account ID
     GH->>SS: Exchange GitHub OIDC token for temporary AWS credentials
-    GH->>ORG: Assume Organizations read role through SharedServices
-    ORG-->>GH: Organization membership, parent OU, and delegation details
-    alt Organization and target match
-        GH->>SP: Assume AccountInventoryRead through SharedServices
-        SP-->>GH: STS caller identity
-        alt Caller account matches the ticket account
-            GH->>SP: Read enabled Regions and listed AWS services
-            SP-->>GH: Resource identifiers and any read failures
-            GH-->>Ops: Upload inventory.json and show the handoff summary
-            Ops->>FS: Link the workflow run and attach or link approved evidence
-        else Role assumption fails or caller account differs
-            GH-->>Ops: Stop before scanning resources
-        end
-    else Account or organization check fails
-        GH-->>Ops: Stop and check the ticket or AWS profiles
+    opt Optional Organizations metadata role configured
+        GH->>ORG: Verify membership and gather OU, state, and delegation details
+        ORG-->>GH: Optional metadata for the report
+    end
+    GH->>SP: Assume the approved member role through SharedServices
+    SP-->>GH: STS identity and organization membership when checked from the spoke
+    alt Account and organization match
+        GH->>SP: Read enabled Regions and listed AWS services
+        SP-->>GH: Resource identifiers and any read failures
+        GH-->>Ops: Upload inventory.json and show the handoff summary
+        Ops->>FS: Link the workflow run and attach or link approved evidence
+    else Role assumption, account, or organization check fails
+        GH-->>Ops: Stop before scanning resources
     end
 ```
 
-The account ID selects the spoke role by its ARN. For example, fictional account `000000000001` selects `arn:aws:iam::000000000001:role/AccountInventoryRead`. It also gives the collector an account ID to verify with STS before scanning.
+The account ID selects the spoke role by its ARN. For example, fictional account `000000000001` selects `arn:aws:iam::000000000001:role/AccountInventoryRead` when that is the configured member role name. It also gives the collector an account ID to verify with STS before scanning.
 
-A complete scoped scan returns exit code **0**. A partial scan or a parent change returns exit code **2** and still uploads the JSON if available. An early identity or access failure returns exit code **1**. Read the failed step before deciding whether the account was inspected.
+A complete scoped scan returns exit code **0**. The collector verifies organization membership from the spoke when a separate Organizations role is not configured. A partial scan or a parent change returns exit code **2** and still uploads the JSON if available. An early identity or access failure returns exit code **1**. Read the failed step before deciding whether the account was inspected.
 
 **The workflow ends at evidence collection.** The SysOps assignee records the report in Freshservice. Data owners handle snapshots and restore checks. Network owners verify the retiring spoke's connections from the hub side. AFT and Control Tower owners handle offboarding as applicable, and an authorized Organizations operator handles the quarantine move and eventual closure. [Who owns the follow-up work](runbook.md#who-does-what-and-where-the-evidence-goes)

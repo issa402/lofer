@@ -8,12 +8,16 @@ Parameters:
     AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
   OrganizationsReadRoleArn:
     Type: String
-    Description: Output from the Organizations read-role template.
-    AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountRetirementOrganizationsRead$'
+    Default: ''
+    Description: Optional Organizations metadata role ARN.
+    AllowedPattern: '^$|^arn:aws:iam::[0-9]{12}:role/AccountRetirementOrganizationsRead$'
   ApprovedSpokeRoleArns:
     Type: CommaDelimitedList
     Description: Explicit AccountInventoryRead role ARN for each approved member account.
     AllowedPattern: '^arn:aws:iam::[0-9]{12}:role/AccountInventoryRead$'
+
+Conditions:
+  IncludeOrganizationsRole: !Not [!Equals [!Ref OrganizationsReadRoleArn, '']]
 
 Resources:
   InventoryRunner:
@@ -39,9 +43,12 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Effect: Allow
-                Action: sts:AssumeRole
-                Resource: !Ref OrganizationsReadRoleArn
+              - !If
+                - IncludeOrganizationsRole
+                - Effect: Allow
+                  Action: sts:AssumeRole
+                  Resource: !Ref OrganizationsReadRoleArn
+                - !Ref AWS::NoValue
               - Effect: Allow
                 Action: sts:AssumeRole
                 Resource: !Ref ApprovedSpokeRoleArns
