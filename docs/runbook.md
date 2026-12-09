@@ -2,6 +2,8 @@
 
 **Draft for the retirement process review.** Proposed owner is SysOps Engineering. The platform, security, networking, and finance owners should confirm change policy and evidence storage. The proposed quarantine durations are 30 days for sandbox, development, and test and 90 for production. The AWS post-closure period starts later.
 
+For a manager-ready explanation and step-by-step pilot, start with the [retirement walkthrough](retirement-walkthrough.md).
+
 ## Who does what and where the evidence goes
 
 | Work | Owner | Record in Freshservice |
@@ -9,7 +11,7 @@
 | Collect inventory | SysOps ticket assignee starts GitHub Actions. The job uploads `inventory.json` as an Actions artifact. | The assignee attaches the report or links an approved retained copy, and records the GitHub run. |
 | Save required backups and logs | Application/data owners and the backup or log archive team, according to who owns the data and destination. | Snapshot or backup IDs, archive destination, retention date, and restore or access test evidence. Store actual data and snapshots in the approved AWS retention location. |
 | Retire shared network dependencies | The hub/network team handles the routes, shares, DNS, and attachments it owns. The spoke owner handles its side. Terraform-managed changes go through the owning repository. | Dependency disposition, responsible team, linked change or PR, and verification. Review other spokes before removing anything shared. |
-| Move to the approved quarantine OU | Operator using an authorized role in the Organizations management account. | Source and destination OU IDs, verified parent after the move, timestamp, and applicable Control Tower checks. |
+| Move to your quarantine OU | Operator using an authorized role in the Organizations management account. | Source and destination OU IDs, verified parent after the move, timestamp, and applicable Control Tower checks. |
 | Offboard AFT and handle closure | AFT and Control Tower owners handle offboarding. The authorized Organizations operator performs final closure. | Request and pipeline evidence where applicable, approved change, and the resulting Organizations state. |
 
 The current inventory workflow uploads evidence to GitHub. The assignee records it in Freshservice. Snapshot creation, shared-network cleanup, the OU move, and closure are operator work in this version.

@@ -6,6 +6,8 @@ Building the company project on your computer? Use the [copy-by-hand layout and 
 
 Want to understand the code? Start with the [file-by-file and function-by-function guide](docs/code-guide.md).
 
+Preparing for a manager review? Read the [end-to-end retirement walkthrough and pilot plan](docs/retirement-walkthrough.md), then use the [Lucidchart AI prompt](docs/lucidchart-prompt.txt) for the diagram.
+
 ## 1. Set up the Freshservice ticket automation
 
 Use a **ticket routing workflow** first. This assigns the ticket to SysOps. The assignee verifies the account ID and starts the GitHub inventory run manually.
