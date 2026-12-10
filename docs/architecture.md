@@ -8,7 +8,10 @@ flowchart LR
     Workflow -->|"GitHub OIDC"| Runner["SharedServices entry role"]
     Runner -.->|"Optional metadata"| Org["Organizations read role"]
     Runner --> Spoke["Target member inventory role"]
-    Org --> Inventory["inventory.json workflow artifact"]
+    Runner -.->|"Optional billing role"| Bills["Cost Explorer for the verified linked account"]
+    Spoke --> Bills
+    Bills --> Inventory["Markdown and JSON workflow artifacts"]
+    Org --> Inventory
     Spoke --> Inventory
     Inventory -->|"SysOps links or attaches evidence"| Ticket
     Data["Application and backup owners (copies and restore evidence)"] --> Ticket
@@ -21,6 +24,7 @@ flowchart LR
 | --- | --- |
 | Freshservice | Records approvals, ownership, inventory links, backup evidence, network changes, and separate lifecycle actions. |
 | GitHub and SharedServices | GitHub runs the code. The SharedServices role connects it to the approved spoke role and optional Organizations metadata role. |
+| Cost Explorer | Supplies billed service, usage type, and Region for the selected linked account. SysOps reconciles it with current resources and works with Finance on gaps. |
 | Organizations management | The authorized operator records the original parent and moves the member account to the approved quarantine OU. Final closure is a separate authorized action. |
 | Control Tower and AFT | Platform owners verify enrollment and the effect of moving the account. For AFT-managed accounts they handle the account request, pipeline, and account-specific state. |
 | Application spoke and backup account | Data and backup owners create required copies, check restore and encryption access, and record evidence. |

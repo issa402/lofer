@@ -22,8 +22,9 @@ main()
   │    ├─ Verify AWS account and organization
   │    ├─ Read optional Organizations metadata
   │    ├─ Discover enabled Regions, scan each, and run global checks
+  │    ├─ Read account-filtered billing by usage type and Region
   │    └─ Return a report dictionary
-  ├─ Add the ticket label and write_report()
+  ├─ Add the ticket label, format human_report(), and write both reports
   └─ write_job_summary() if requested
 ```
 
@@ -40,26 +41,31 @@ main()
 | `read_organization_details(organization_profile, region, account_id)` | Reads the account name and state, parent OU, and delegated administrator information. | Adds governance context when an approved Organizations profile is supplied. Without that profile, membership is verified from the spoke and those optional fields are empty. |
 | `scan(profile, region, operations)` | Runs each named operation through `aws()`, expects a list, and records success or error under the operation's name. | Distinguishes “AWS returned zero resources” from “AWS denied access” and keeps scanning the other services. |
 | `aws(profile, region, service, operation, *arguments)` | Builds a list of AWS CLI arguments, calls `subprocess.run()`, and parses stdout as JSON. Raises `InventoryError` if the process is unavailable, times out, fails, or returns invalid JSON. | Centralizes command execution and the error format. `*arguments` accepts extra flags such as `--query`. |
-| `write_report(path, report)` | Creates a JSON file with owner-only permissions on Linux, and fails if the path already exists. | Preserves a prior evidence file when you accidentally reuse its filename. |
-| `write_job_summary(path, report, complete)` | Appends Markdown with the ticket, verified account, completion result, Region count, failed-read count, and OU check status. | Gives the operator a short handoff without putting AWS resource names in the GitHub summary. The full inventory remains in the JSON. |
+| `scan_region(profile, region)` | Runs the fixed Regional checks, then lists recovery points from each accessible AWS Backup vault. | Keeps vault and retention dependencies visible. |
+| `cost_view(profile, account, start, end, dimension)` | Pages through a single Cost Explorer query filtered by linked account. Adds costs with Decimal and keeps currency and estimate status. | Reconciles billed usage without losing pages or mixing currencies. |
+| `read_costs(profile, account, start, end, skip)` | Reads the usage-type and Region views independently. | Preserves one view when the other fails and records skipped billing. |
+| `markdown_value(value)` | Escapes AWS-provided text before putting it in Markdown or a table. | Keeps names and errors readable when they contain Markdown or HTML characters. |
+| `human_report(report, complete)` | Formats bills, gaps, and live AWS resources for operators. | Makes it possible to reconcile costs and resource IDs without reading raw JSON. |
+| `write_report(path, contents)` | Creates a JSON or Markdown file with owner-only permissions on Linux and fails if it already exists. | Preserves a prior evidence file when you accidentally reuse its filename. |
+| `write_job_summary(path, report, complete)` | Appends Markdown with the ticket, verified account, completion result, Region count, failed-read count, and OU check status. | Gives the operator a short handoff without putting AWS resource names in the GitHub summary. The full inventory appears in the Markdown and JSON files. |
 
-`InventoryError` is the custom exception used for expected inventory failures. In `scan()`, a read failure becomes a report entry. A fatal identity or setup error reaches `main()` and returns exit code 1. A partial scan or detected OU change returns exit code 2, with the evidence preserved. Exit code 0 means the configured checks completed. It does not approve account retirement.
+`InventoryError` is the custom exception used for expected inventory failures. In `scan()`, a read failure becomes a report entry. A fatal identity or setup error reaches `main()` and returns exit code 1. A partial scan, incomplete billing evidence, or detected OU change returns exit code 2 with the evidence preserved. Exit code 0 means the configured checks completed. It does not approve account retirement.
 
 ### Read one line in scan()
 
-The `REGIONAL` and `GLOBAL` dictionaries define the checks. Each entry contains a **report label** and a tuple of three **AWS CLI values**.
+The `REGIONAL` and `GLOBAL` dictionaries define the checks. Each entry contains a **report label** and a tuple with the **AWS CLI service, operation, and projection**, plus optional arguments.
 
 ```python
 operations = {
     "ebs_volumes": ("ec2", "describe-volumes", "Volumes[].VolumeId"),
 }
-for name, (service, operation, query) in operations.items():
+for name, (service, operation, query, *arguments) in operations.items():
     # name is "ebs_volumes" and service is "ec2"
     # operation is "describe-volumes" and query is "Volumes[].VolumeId"
     print(name, service, operation, query)
 ```
 
-`.items()` gives Python a key and a tuple. The left side names all four pieces by unpacking the tuple. The real function sends the query to the AWS CLI to select the volume IDs, then saves the outcome in `results[name]`. If the call succeeds with no volumes, that entry has `"status": "ok", "resources": []`. An access error has `"status": "error"` and the error message. A test covers that difference because it matters when deciding whether a ticket has complete evidence.
+`.items()` gives Python a key and a tuple. The left side names the report key and unpacks the tuple. `*arguments` collects optional flags such as `--owner-ids self` for snapshots. The real volume projection captures IDs, size, type, encryption, and attachment metadata. If the call succeeds with no volumes, that entry has `"status": "ok", "resources": []`. An access error has `"status": "error"` and the error message. A test covers that difference because it matters when deciding whether a ticket has complete evidence.
 
 ## aws-inventory.yml
 
@@ -70,8 +76,8 @@ This YAML defines a manual GitHub Actions job. `workflow_dispatch` makes **Run w
 | Validate the request and environment settings | Rejects malformed ticket IDs, account IDs, and role settings before AWS access. The ticket supplies the account ID. The GitHub environment supplies the role name. |
 | Check out the inventory code | Makes the repository files available to the runner so it can call `inventory.py` from the root. |
 | Get temporary SharedServices credentials through OIDC | GitHub proves its identity and the action obtains an AWS session for the approved SharedServices role. |
-| Verify identity and collect inventory | Creates temporary AWS CLI profiles for the selected member and optional Organizations role. Runs `inventory.py` with the ticket reference. Records whether it produced a report even if some reads failed. |
-| Upload the inventory evidence | Uploads `inventory.json` when it exists. The SysOps assignee then links or attaches approved evidence to the ticket. |
+| Verify identity and collect inventory | Creates temporary AWS CLI profiles for the selected member and optional Organizations and billing roles. Runs `inventory.py` with the ticket reference. Records whether it produced a report even if some reads failed. |
+| Upload the inventory evidence | Uploads `inventory.md` and `inventory.json` when evidence exists. The SysOps assignee then links or attaches approved evidence to the ticket. |
 
 ## starter/inventory.py
 
@@ -98,4 +104,4 @@ Read the [learning sequence](learn.md) to build this in small steps.
 | `test_wrong_member_identity_stops_before_regional_inventory` | Credentials for another account fail the STS identity check before Regions are scanned. |
 | `test_cli_keeps_an_incomplete_report_with_the_ticket_reference` | A partial scan still writes evidence, includes the ticket label, returns code 2, and keeps resource names out of the short summary. |
 
-From the repo root, run all seven with `python3 -m unittest discover -s tests -v`.
+The suite also covers billing pagination and account filters, billed Regions omitted from the scan, EBS and network resource reads, backup vault scope, and the default credential chain. From the repo root, run the suite with `python3 -m unittest discover -s tests -v`.

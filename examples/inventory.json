@@ -1,8 +1,8 @@
 {
   "collected_at": "2027-02-10T15:00:00+00:00",
   "organization_id": "o-example1234",
-  "management_account_id": "000000000002",
-  "account_id": "000000000001",
+  "management_account_id": "000000000001",
+  "account_id": "000000000002",
   "ticket_id": "SR-12345",
   "account_name": "example-dev-spoke",
   "account_state": "ACTIVE",
@@ -11,17 +11,148 @@
   "delegated_administrator": false,
   "delegated_services": [],
   "callers": {
-    "organization": "arn:aws:iam::000000000002:role/ExampleOrgRead",
-    "member": "arn:aws:iam::000000000001:role/ExampleInventoryRead"
+    "organization": "arn:aws:iam::000000000001:role/ExampleOrgRead",
+    "member": "arn:aws:iam::000000000002:role/ExampleInventoryRead"
   },
-  "collection_complete": true,
+  "collection_complete": false,
   "regions": {
     "us-east-1": {
-      "rds_instances": {"status": "ok", "resources": []},
-      "ebs_volumes": {"status": "ok", "resources": []}
+      "ebs_volumes": {
+        "status": "ok",
+        "resources": [
+          {
+            "id": "vol-0deadbeef00000001",
+            "state": "available",
+            "gib": 100,
+            "type": "gp3",
+            "encrypted": true,
+            "instances": []
+          }
+        ]
+      },
+      "ebs_snapshots": {
+        "status": "ok",
+        "resources": [
+          {
+            "id": "snap-0deadbeef00000001",
+            "volume": "vol-0deadbeef00000001",
+            "tier": "standard",
+            "state": "completed",
+            "encrypted": true
+          }
+        ]
+      },
+      "vpc_endpoints": {
+        "status": "ok",
+        "resources": [
+          {
+            "id": "vpce-0deadbeef00000001",
+            "type": "Interface",
+            "service": "com.amazonaws.us-east-1.logs",
+            "state": "available"
+          }
+        ]
+      },
+      "transit_gateways": {
+        "status": "ok",
+        "resources": [
+          {
+            "id": "tgw-0deadbeef00000001",
+            "owner": "000000000002",
+            "state": "available"
+          }
+        ]
+      },
+      "tgw_attachments": {
+        "status": "error",
+        "error": "AccessDenied (fictional example)"
+      },
+      "rds_instances": {
+        "status": "ok",
+        "resources": []
+      }
     }
   },
   "global_resources": {
-    "s3_buckets": {"status": "ok", "resources": []}
+    "s3_buckets": {
+      "status": "ok",
+      "resources": [
+        {
+          "id": "example-retirement-bucket",
+          "region": "us-east-1"
+        }
+      ]
+    }
+  },
+  "enabled_regions": [
+    "us-east-1",
+    "us-west-2"
+  ],
+  "unscanned_regions": [
+    "us-west-2"
+  ],
+  "billing": {
+    "status": "ok",
+    "start": "2027-01-01",
+    "end_exclusive": "2027-02-01",
+    "metric": "UnblendedCost",
+    "views": {
+      "usage_type": {
+        "status": "ok",
+        "rows": [
+          {
+            "service": "Amazon Elastic Compute Cloud - Compute",
+            "usage_type": "USE1-EBS:VolumeUsage.gp3",
+            "unit": "USD",
+            "amount": "5.80",
+            "estimated": false
+          },
+          {
+            "service": "Amazon Virtual Private Cloud",
+            "usage_type": "USE1-VpcEndpoint-Hours",
+            "unit": "USD",
+            "amount": "3.00",
+            "estimated": false
+          },
+          {
+            "service": "Amazon Virtual Private Cloud",
+            "usage_type": "USW2-TransitGateway-Hours",
+            "unit": "USD",
+            "amount": "2.50",
+            "estimated": false
+          }
+        ]
+      },
+      "region": {
+        "status": "ok",
+        "rows": [
+          {
+            "service": "Amazon Elastic Compute Cloud - Compute",
+            "region": "us-east-1",
+            "unit": "USD",
+            "amount": "5.80",
+            "estimated": false
+          },
+          {
+            "service": "Amazon Virtual Private Cloud",
+            "region": "us-east-1",
+            "unit": "USD",
+            "amount": "3.00",
+            "estimated": false
+          },
+          {
+            "service": "Amazon Virtual Private Cloud",
+            "region": "us-west-2",
+            "unit": "USD",
+            "amount": "2.50",
+            "estimated": false
+          }
+        ]
+      }
+    },
+    "regions_needing_follow_up": [
+      "us-east-1",
+      "us-west-2"
+    ]
   }
 }

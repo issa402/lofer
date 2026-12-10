@@ -4,6 +4,8 @@ Read-only AWS inventory for a Freshservice retirement ticket. Freshservice holds
 
 Building the company project on your computer? Use the [copy-by-hand layout and workflow diagram](docs/project-structure.md). Start with the root-level `inventory.py` from this repo.
 
+Reconciling Cost Explorer with live resources? Start with the [cost and data inventory guide](docs/cost-and-data-inventory.md). For EBS snapshots and S3 before closure, use the [Rubrik retention runbook](docs/rubrik-retention.md).
+
 Want to understand the code? Start with the [file-by-file and function-by-function guide](docs/code-guide.md).
 
 Preparing for a manager review? Read the [end-to-end retirement walkthrough and pilot plan](docs/retirement-walkthrough.md), then use the [Lucidchart AI prompt](docs/lucidchart-prompt.txt) for the diagram.
@@ -39,7 +41,7 @@ Create the protected `inventory` environment in the operational repo. Set `AWS_O
 ## 4. Run the inventory and attach evidence
 
 1. Open the Freshservice request. Confirm the exact account ID in AWS Organizations and compare it to the ticket. In GitHub open **Actions → Collect AWS retirement inventory → Run workflow**. Enter the Freshservice reference, for example `SR-12345`, and the verified 12-digit member account ID.
-2. Read the run's **Freshservice inventory handoff** summary. It gives the ticket, the identity AWS returned, the result, Regions scanned, failed reads, and whether the parent OU changed when that check is enabled. The **Artifacts** section contains `inventory.json` when the collector produced a report.
+2. Read the run's **Freshservice inventory handoff** summary. It gives the ticket, the identity AWS returned, the result, Regions scanned, failed reads, billing status, and whether the parent OU changed when that check is enabled. **Artifacts** contains both `inventory.md` and `inventory.json` when the collector produced a report. Start with the Markdown billing table and match those rows to the live resource inventory or record an explanation.
 3. In Freshservice, add an internal note linking the GitHub run. Attach the report if approved for your ticket, or link the retained copy in your team's evidence location. A GitHub artifact expires under your repository's retention settings, so keep the approved audit copy for the retention period required by the change process.
 4. If the run reports **Incomplete**, retain the report and resolve the errors with the owners. An `AccessDenied` result does not establish an empty account. If no report was generated, inspect the failed Actions step for OIDC, role trust, organization mismatch, or target account mismatch.
 
@@ -58,7 +60,7 @@ AFT and Control Tower owner:
 
 ## 5. Complete the retirement using the runbook
 
-- **Data and backup owners** save required snapshots and records in the approved AWS retention location. Record backup IDs and restore evidence in Freshservice.
+- **Data and backup owners** save required snapshots and records in an approved destination that will survive account closure. Record backup IDs, retention, and a successful restore in Freshservice. [Rubrik and AWS backup steps](docs/rubrik-retention.md)
 - **Hub and workload owners** verify dependencies and remove approved account-specific routes, shares, or attachments through the repository or process that owns them.
 - **Platform owners** verify AFT and Control Tower status. Check Control Tower in the Organizations management account and the landing zone's home Region. Follow the approved offboarding procedure.
 - **Authorized Organizations operator** moves the account to the approved quarantine OU in the change window, records the result, and handles eventual closure as a separately recorded action.
@@ -80,7 +82,7 @@ python3 inventory.py \
 python3 -m unittest discover -s tests -v
 ```
 
-Exit code 0 means the scoped reads completed. When an Organizations profile is supplied, the parent OU must also have remained stable. Exit code 2 produces an incomplete report. Exit code 1 means the command failed. The collector scans enabled Regions and the global services listed in the code. Owners verify resources outside that scope, including hub dependencies.
+The command creates `evidence/spoke-inventory.md` next to the JSON. It scans enabled Regions and shows the previous 30 full UTC days of Cost Explorer charges. Pass `--billing-profile approved-billing-profile` when the member session lacks billing access. Exit code 0 means the configured checks and billing reads succeeded. Exit code 2 with reports means evidence remains incomplete. Exit code 1 means collection failed. [Match an exact Cost Explorer date range and troubleshoot gaps](docs/cost-and-data-inventory.md)
 
 ## Files to start with
 
@@ -88,5 +90,5 @@ The [code guide](docs/code-guide.md) explains every Python function, each GitHub
 
 - [`inventory.py`](inventory.py) is the working inventory command.
 - [`starter/inventory.py`](starter/inventory.py) is the exercise. Follow the [learning guide](docs/learn.md) alongside it.
-- [`examples/inventory.json`](examples/inventory.json) is a fictional report. [Tests](tests/test_inventory.py) use mocked AWS responses.
+- See fictional examples in [Markdown](examples/inventory.md) and [JSON](examples/inventory.json). [Tests](tests/test_inventory.py) use mocked AWS responses.
 - [Lucidchart prompt](docs/lucidchart-prompt.txt) shows both routine operations and setup.

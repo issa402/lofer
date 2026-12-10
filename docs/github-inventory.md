@@ -25,6 +25,8 @@ python3 inventory.py \
 
 The collector independently checks the account ID through STS and uses `DescribeOrganization` to verify the organization. The existing spoke role needs permission for that read. The report leaves the parent OU, account state, and delegated administrator fields empty unless you supply an existing approved `--organization-profile`. Verify those fields in Organizations and record them in Freshservice if the script does not collect them. [AWS DescribeOrganization](https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html)
 
+The local run generates Markdown and JSON. Use `--billing-profile` when a separate approved session has access to the account bill. See the [cost and data guide](cost-and-data-inventory.md) for date and Region selection.
+
 ## Use the same path from GitHub
 
 Use the GitHub workflow when the company repo has a platform-approved OIDC route into the SharedServices role. The StackSet supplies the member-side trust. Access from GitHub is a separate trust decision because anything that can assume the existing remediation role can exercise its access-key write permissions.
@@ -37,6 +39,7 @@ In the private company repository, create the `inventory` environment and restri
 | `MEMBER_INVENTORY_ROLE_NAME` | Exact name of the approved existing role in the members. Enter the name explicitly. |
 | `AWS_ORGANIZATION_ID` | Expected AWS Organizations ID beginning with `o-`. |
 | `ORGANIZATIONS_READ_ROLE_ARN` | Optional approved Organizations read role for automatic account state, OU, and delegation checks. |
+| `BILLING_READ_ROLE_ARN` | Optional approved billing role for Cost Explorer access, including visibility into the target linked account. The SharedServices entry role needs permission to assume it, and the billing role must trust that principal. When omitted, billing uses the member role. |
 | `INVENTORY_RUNNER_LABEL` | Optional approved Linux runner with AWS CLI v2 and Python 3. Defaults to `ubuntu-latest`. |
 | `INVENTORY_REGION` | Optional AWS CLI bootstrap Region. Defaults to `us-east-1`. Inventory still scans enabled Regions. |
 
@@ -44,4 +47,4 @@ With the workflow on the default branch, run **Actions → Collect AWS retiremen
 
 ## Save evidence
 
-GitHub shows the handoff summary and uploads `inventory.json` when the collector produces a report. For a local run, the report is at the path you provided as `--output`. The SysOps assignee attaches the approved report or links the retained copy in Freshservice and records any gaps. Check Control Tower enrollment and hub dependencies separately. [Retirement runbook](runbook.md)
+GitHub shows the handoff summary and uploads `inventory.md` and `inventory.json` when the collector produces evidence. For a local run, both files share the pathname you provide as `--output`, with different extensions. The SysOps assignee attaches the approved report or links the retained copy in Freshservice and records any gaps. Check Control Tower enrollment and hub dependencies separately. [Retirement runbook](runbook.md)

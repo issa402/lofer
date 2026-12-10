@@ -8,7 +8,7 @@ For a manager-ready explanation and step-by-step pilot, start with the [retireme
 
 | Work | Owner | Record in Freshservice |
 | --- | --- | --- |
-| Collect inventory | SysOps ticket assignee starts GitHub Actions. The job uploads `inventory.json` as an Actions artifact. | The assignee attaches the report or links an approved retained copy, and records the GitHub run. |
+| Collect inventory | SysOps ticket assignee starts GitHub Actions. The job uploads the Markdown and JSON reports as an Actions artifact. | The assignee attaches the report or links an approved retained copy, and records the GitHub run. |
 | Save required backups and logs | Application/data owners and the backup or log archive team, according to who owns the data and destination. | Snapshot or backup IDs, archive destination, retention date, and restore or access test evidence. Store actual data and snapshots in the approved AWS retention location. |
 | Retire shared network dependencies | The hub/network team handles the routes, shares, DNS, and attachments it owns. The spoke owner handles its side. Terraform-managed changes go through the owning repository. | Dependency disposition, responsible team, linked change or PR, and verification. Review other spokes before removing anything shared. |
 | Move to your quarantine OU | Operator using an authorized role in the Organizations management account. | Source and destination OU IDs, verified parent after the move, timestamp, and applicable Control Tower checks. |
@@ -26,8 +26,8 @@ The current inventory workflow uploads evidence to GitHub. The assignee records 
 
 ## 2. Inventory, retention, and dependencies
 
-- Run read inventory in the spoke across enabled Regions and applicable global services. Record disposition for resources and gaps. Supplemental checks include backup vaults, Config, CloudTrail, DNS and Resolver, AWS Marketplace, commitments, and other account-specific services.
-- Copy required backups and records to an approved account that will remain open. Record destination, backup IDs, retention, and restore validation. Verify retained copies can be read and decrypted without a key or a role that only exists in the closing account.
+- Run read inventory in the spoke and reconcile billed usage with current resources. Assign each unmatched charge and coverage gap to an owner. Supplemental checks include Config, CloudTrail, DNS Resolver, AWS Marketplace, commitments, and account-specific services. [Cost and data inventory](cost-and-data-inventory.md)
+- Copy required backups and records to an approved account that will remain open. Record destination, backup IDs, retention, and restore validation. Verify retained copies can be read and decrypted without a key or a role that only exists in the closing account. [Rubrik retention and restore instructions](rubrik-retention.md)
 - Ask hub owners to locate both sides of Transit Gateway, peering, PrivateLink, DNS/Resolver, shared VPC/RAM, VPN, and Direct Connect dependencies. Capture owners, the exact planned removals, consumers in other spokes, and rollback plans.
 
 ## 3. Quarantine

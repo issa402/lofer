@@ -29,6 +29,7 @@ jobs:
       AWS_ORGANIZATION_ID: ${{ vars.AWS_ORGANIZATION_ID }}
       INVENTORY_RUNNER_ROLE_ARN: ${{ vars.INVENTORY_RUNNER_ROLE_ARN }}
       ORGANIZATIONS_READ_ROLE_ARN: ${{ vars.ORGANIZATIONS_READ_ROLE_ARN }}
+      BILLING_READ_ROLE_ARN: ${{ vars.BILLING_READ_ROLE_ARN }}
       MEMBER_INVENTORY_ROLE_NAME: ${{ vars.MEMBER_INVENTORY_ROLE_NAME }}
       CLI_REGION: ${{ vars.INVENTORY_REGION || 'us-east-1' }}
 
@@ -53,6 +54,10 @@ jobs:
             echo "If used, ORGANIZATIONS_READ_ROLE_ARN must be an IAM role ARN."
             exit 1
           }
+          [[ -z "$BILLING_READ_ROLE_ARN" || "$BILLING_READ_ROLE_ARN" =~ $role_arn_pattern ]] || {
+            echo "If used, BILLING_READ_ROLE_ARN must be an IAM role ARN."
+            exit 1
+          }
           [[ "$CLI_REGION" =~ ^[a-z]{2}(-[a-z0-9]+)+-[0-9]+$ ]] || { echo "Set a valid CLI Region."; exit 1; }
 
       - name: Check out the inventory code
@@ -74,7 +79,7 @@ jobs:
         shell: bash
         run: |
           aws --version
-          # The runner's OIDC credentials are the source for the spoke and optional org profiles.
+          # The runner's OIDC session is the source for the member and optional read profiles.
           # Keep the CLI configuration and any session cache in a temporary directory.
           umask 077
           aws_home=$(mktemp -d "$RUNNER_TEMP/retirement-inventory.XXXXXXXX")
@@ -100,13 +105,24 @@ jobs:
           EOF
             org_args+=(--organization-profile org-read)
           fi
+          billing_args=()
+          if [[ -n "$BILLING_READ_ROLE_ARN" ]]; then
+            cat >> "$AWS_CONFIG_FILE" <<EOF
+
+          [profile billing-read]
+          role_arn = $BILLING_READ_ROLE_ARN
+          credential_source = Environment
+          role_session_name = retirement-billing-${GITHUB_RUN_ID}
+          EOF
+            billing_args+=(--billing-profile billing-read)
+          fi
 
           mkdir -p evidence
           status=0
           python3 inventory.py \
             --ticket-id "$TICKET_ID" --account-id "$MEMBER_ACCOUNT_ID" \
             --organization-id "$AWS_ORGANIZATION_ID" --region "$CLI_REGION" \
-            --member-profile spoke-read "${org_args[@]}" \
+            --member-profile spoke-read "${org_args[@]}" "${billing_args[@]}" \
             --output evidence/inventory.json --summary "$GITHUB_STEP_SUMMARY" || status=$?
 
           # Preserve partial reports for review. Exit 2 keeps an incomplete run visible.
@@ -120,5 +136,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: retirement-inventory-${{ github.run_id }}-${{ github.run_attempt }}
-          path: evidence/inventory.json
+          path: |
+            evidence/inventory.json
+            evidence/inventory.md
           if-no-files-found: error

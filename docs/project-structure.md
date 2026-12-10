@@ -53,7 +53,7 @@ sequenceDiagram
     alt Identity and organization match
         Run->>SP: List resources in enabled Regions and global services
         SP-->>Run: Return resources and read errors
-        Run-->>Ops: Produce inventory.json and the handoff summary
+        Run-->>Ops: Produce inventory.md, inventory.json, and the handoff summary
         Ops->>FS: Attach or link evidence and record any gaps
     else Role access or identity check fails
         Run-->>Ops: Stop before the resource scan
