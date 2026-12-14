@@ -103,7 +103,7 @@ class InventoryError(Exception):
     """Report a failed identity check or AWS read to the CLI boundary."""
 
 
-def aws(profile, region, service, operation, *arguments):
+def aws(profile, region, service, operation, *arguments, attempts=None):
     """Use CLI pagination and JSON. Pass argument tokens directly to the subprocess."""
     command = [
         "aws", f"--region={region}", "--output=json",
@@ -112,7 +112,9 @@ def aws(profile, region, service, operation, *arguments):
     if profile:
         command.insert(1, f"--profile={profile}")
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=90)
+        # Some write APIs lack an idempotency token. Their callers can disable automatic retries.
+        env = {**os.environ, "AWS_MAX_ATTEMPTS": str(attempts)} if attempts else None
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=90, env=env)
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         raise InventoryError(f"{service} {operation}: {type(exc).__name__}") from exc
 

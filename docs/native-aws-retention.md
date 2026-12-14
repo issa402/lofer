@@ -2,6 +2,8 @@
 
 Start with an approved retention account. Use **S3 for objects, exported records and evidence** and **EC2 snapshots in the retention account for disks you may need to restore**. Existing AWS Backup recovery points may also have a native cross-account copy path. Run the inventory first and have each data owner choose what to keep and for how long.
 
+Once the destination and access are ready, the [transfer tool runbook](run-archive-transfer.md) shows how to submit one approved copy and verify the receipt.
+
 ```mermaid
 flowchart LR
     I["Read-only inventory JSON"] --> P["Local retention plan"]

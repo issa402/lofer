@@ -6,6 +6,7 @@ The collector reads AWS and writes an inventory report. Freshservice holds the t
 | --- | --- |
 | [`inventory.py`](../inventory.py) | Run the actual inventory locally with approved AWS profiles, or let GitHub run the same command. |
 | [`retention_plan.py`](../retention_plan.py) | Read the private inventory JSON and write a Markdown checklist for data and network owners. |
+| [`archive_transfer.py`](../archive_transfer.py) | Preview and copy one approved object or shared snapshot into the destination account, then verify it from its receipt. |
 | [`infra/retirement-archive.yml`](../infra/retirement-archive.yml) | Optionally provision an encrypted S3 bucket from the retention account using its approved KMS key. |
 | [`.github/workflows/aws-inventory.yml`](../.github/workflows/aws-inventory.yml) | Use when the company repo has an approved GitHub OIDC route into SharedServices and you want a reusable inventory run and evidence artifact. |
 | [`starter/inventory.py`](../starter/inventory.py) | Use for practice when you want to build the collector from scratch. Its functions contain exercises. |
@@ -80,6 +81,19 @@ for name, (service, operation, query, *arguments) in operations.items():
 | `main(argv=None)` | Validates arguments, opens the JSON, and uses the inventory writer to create a fresh owner-only Markdown file. Copy commands live in the runbook and run under the operator's approved AWS profiles. |
 
 The CloudFormation template uses an existing key in the destination account. It enables versioning and Bucket Owner Enforced ownership, blocks public access, and retains the bucket if its stack is removed. See the commented code and the copy/verification instructions. [Native AWS retention runbook](native-aws-retention.md)
+
+## archive_transfer.py
+
+| Function | What it does |
+| --- | --- |
+| `destination_identity()` | Verifies which account the active destination profile actually uses. |
+| `prepare()` | Checks the destination key and the exact source object or snapshot. Builds the metadata preview before any copy. |
+| `request_copy()` | Calls S3 CopyObject with source and destination conditions, or EC2 CopySnapshot with the archive key and transfer tag. |
+| `verify()` | Looks up the exact retained version or snapshot and checks its size, encryption, and completion. |
+| `finish_receipt()` | Replaces the local JSON receipt atomically and preserves owner-only file permissions. |
+| `main()` | Parses the copy arguments and requires an explicit `--execute` flag and a new receipt path for writes. |
+
+[Archive transfer commands](run-archive-transfer.md)
 
 ## aws-inventory.yml
 

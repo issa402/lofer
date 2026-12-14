@@ -8,6 +8,8 @@ Reconciling Cost Explorer with live resources? Start with the [cost and data inv
 
 Have a destination AWS account for long-term retention? Use the [native AWS retention runbook](docs/native-aws-retention.md). It walks through the local `retention_plan.py`, an optional encrypted S3 bucket template, and S3 and EBS copy/restore pilots.
 
+Use [`archive_transfer.py`](archive_transfer.py) to preview and submit an approved S3 object or EBS snapshot copy and verify the destination receipt. [Copy commands and access setup](docs/run-archive-transfer.md)
+
 Want to understand the code? Start with the [file-by-file and function-by-function guide](docs/code-guide.md).
 
 Preparing for a manager review? Read the [end-to-end retirement walkthrough and pilot plan](docs/retirement-walkthrough.md), then use the [Lucidchart AI prompt](docs/lucidchart-prompt.txt) for the diagram.
