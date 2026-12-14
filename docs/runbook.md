@@ -27,7 +27,7 @@ The current inventory workflow uploads evidence to GitHub. The assignee records 
 ## 2. Inventory, retention, and dependencies
 
 - Run read inventory in the spoke and reconcile billed usage with current resources. Assign each unmatched charge and coverage gap to an owner. Supplemental checks include Config, CloudTrail, DNS Resolver, AWS Marketplace, commitments, and account-specific services. [Cost and data inventory](cost-and-data-inventory.md)
-- Copy required backups and records to an approved account that will remain open. Record destination, backup IDs, retention, and restore validation. Verify retained copies can be read and decrypted without a key or a role that only exists in the closing account. [Rubrik retention and restore instructions](rubrik-retention.md)
+- Copy required backups and records to an approved account that will remain open. Record destination, backup IDs, retention, and restore validation. Verify retained copies from the destination account and key. [Native AWS retention](native-aws-retention.md) · [Rubrik retention](rubrik-retention.md)
 - Ask hub owners to locate both sides of Transit Gateway, peering, PrivateLink, DNS/Resolver, shared VPC/RAM, VPN, and Direct Connect dependencies. Capture owners, the exact planned removals, consumers in other spokes, and rollback plans.
 
 ## 3. Quarantine

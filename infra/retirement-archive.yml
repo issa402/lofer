@@ -1,0 +1,67 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private S3 archive for approved AWS account retirement data.
+
+Parameters:
+  # An existing customer-managed KMS key in this stack's account and Region.
+  ArchiveKeyId:
+    Type: String
+    AllowedPattern: '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})'
+    Description: Key ID from the retention account. Supply a key ID instead of an alias or ARN.
+
+Resources:
+  Archive:
+    Type: AWS::S3::Bucket
+    # Stack deletion or replacement keeps the bucket under control of the retention account.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      # CloudFormation supplies a unique bucket name. Copy it from stack outputs.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          # Objects belong to the bucket owner and ACLs are disabled.
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        # Versions help recover an earlier object after an accidental overwrite.
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              # The account and Region in the key ARN are the destination stack's.
+              KMSMasterKeyID: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/${ArchiveKeyId}
+
+  ArchiveTransportPolicy:
+    Type: AWS::S3::BucketPolicy
+    # Retain the transport policy together with the bucket if the stack is removed.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref Archive
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # The policy denies insecure connections and does not grant copy or restore access.
+          - Sid: RequireTls
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt Archive.Arn
+              - !Sub '${Archive.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+                'aws:PrincipalIsAWSService': 'false'
+
+Outputs:
+  # The bucket and key ARN are the values needed by the retention runbook.
+  ArchiveBucket:
+    Value: !Ref Archive
+  ArchiveKeyArn:
+    Value: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/${ArchiveKeyId}

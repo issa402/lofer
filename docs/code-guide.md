@@ -5,6 +5,8 @@ The collector reads AWS and writes an inventory report. Freshservice holds the t
 | File | When to use it |
 | --- | --- |
 | [`inventory.py`](../inventory.py) | Run the actual inventory locally with approved AWS profiles, or let GitHub run the same command. |
+| [`retention_plan.py`](../retention_plan.py) | Read the private inventory JSON and write a Markdown checklist for data and network owners. |
+| [`infra/retirement-archive.yml`](../infra/retirement-archive.yml) | Optionally provision an encrypted S3 bucket from the retention account using its approved KMS key. |
 | [`.github/workflows/aws-inventory.yml`](../.github/workflows/aws-inventory.yml) | Use when the company repo has an approved GitHub OIDC route into SharedServices and you want a reusable inventory run and evidence artifact. |
 | [`starter/inventory.py`](../starter/inventory.py) | Use for practice when you want to build the collector from scratch. Its functions contain exercises. |
 | [`tests/test_inventory.py`](../tests/test_inventory.py) | Run to check account verification, errors, and output locally with mocked AWS responses. |
@@ -66,6 +68,17 @@ for name, (service, operation, query, *arguments) in operations.items():
 ```
 
 `.items()` gives Python a key and a tuple. The left side names the report key and unpacks the tuple. `*arguments` collects optional flags such as `--owner-ids self` for snapshots. The real volume projection captures IDs, size, type, encryption, and attachment metadata. If the call succeeds with no volumes, that entry has `"status": "ok", "resources": []`. An access error has `"status": "error"` and the error message. A test covers that difference because it matters when deciding whether a ticket has complete evidence.
+
+## retention_plan.py
+
+| Function or file section | What it does |
+| --- | --- |
+| `PATHS` | Maps inventory check names to an owner review action. For example, EBS snapshots need a recovery date and restore check, while Transit Gateway attachments need the hub owner. |
+| `SNAPSHOT_ID` | Extracts an exact AWS snapshot ID from a Backup ID or EC2 snapshot ARN. |
+| `build_plan(report, destination)` | Walks the global and Regional reads, retains coverage gaps, and lists a Backup EBS point alongside a matching Regional native snapshot. Recovery points without an exact match stay in the plan. Every row is a candidate for human review. |
+| `main(argv=None)` | Validates arguments, opens the JSON, and uses the inventory writer to create a fresh owner-only Markdown file. Copy commands live in the runbook and run under the operator's approved AWS profiles. |
+
+The CloudFormation template uses an existing key in the destination account. It enables versioning and Bucket Owner Enforced ownership, blocks public access, and retains the bucket if its stack is removed. See the commented code and the copy/verification instructions. [Native AWS retention runbook](native-aws-retention.md)
 
 ## aws-inventory.yml
 

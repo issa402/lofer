@@ -6,6 +6,8 @@ Building the company project on your computer? Use the [copy-by-hand layout and 
 
 Reconciling Cost Explorer with live resources? Start with the [cost and data inventory guide](docs/cost-and-data-inventory.md). For EBS snapshots and S3 before closure, use the [Rubrik retention runbook](docs/rubrik-retention.md).
 
+Have a destination AWS account for long-term retention? Use the [native AWS retention runbook](docs/native-aws-retention.md). It walks through the local `retention_plan.py`, an optional encrypted S3 bucket template, and S3 and EBS copy/restore pilots.
+
 Want to understand the code? Start with the [file-by-file and function-by-function guide](docs/code-guide.md).
 
 Preparing for a manager review? Read the [end-to-end retirement walkthrough and pilot plan](docs/retirement-walkthrough.md), then use the [Lucidchart AI prompt](docs/lucidchart-prompt.txt) for the diagram.

@@ -9,6 +9,9 @@ aws-account-retirement/
 ├── README.md
 ├── .gitignore
 ├── inventory.py
+├── retention_plan.py              # Plans what owners need to review
+├── infra/
+│   └── retirement-archive.yml     # Optional new destination S3 bucket
 ├── .github/
 │   └── workflows/
 │       └── aws-inventory.yml      # Add when GitHub access is approved
@@ -34,6 +37,7 @@ The working copy uses the **member role that an existing SharedServices StackSet
 2. Copy or merge [`.gitignore`](../.gitignore) and add your company README. If you want the tests, make the `tests/` folder and copy [`test_inventory.py`](../tests/test_inventory.py).
 3. Run `python3 inventory.py --help` from the company folder. With the tests copied, run `python3 -m unittest discover -s tests -v`. Then try one verified account using the [existing SharedServices access instructions](github-inventory.md#first-run-with-the-existing-sharedservices-path).
 4. When the GitHub path is approved, create the hidden `.github/workflows/` folder and copy [`aws-inventory.yml`](../.github/workflows/aws-inventory.yml). Configure the private repo’s `inventory` environment using the [GitHub settings](github-inventory.md#use-the-same-path-from-github).
+5. For native AWS retention, copy [`retention_plan.py`](../retention_plan.py) beside `inventory.py`. Copy [`infra/retirement-archive.yml`](../infra/retirement-archive.yml) if you are creating a destination S3 archive. Then follow the [native AWS retention runbook](native-aws-retention.md) with your inventory JSON and approved destination.
 
 ## How it runs
 
