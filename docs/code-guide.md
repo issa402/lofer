@@ -75,6 +75,7 @@ for name, (service, operation, query, *arguments) in operations.items():
 | --- | --- |
 | `PATHS` | Maps inventory check names to an owner review action. For example, EBS snapshots need a recovery date and restore check, while Transit Gateway attachments need the hub owner. |
 | `SNAPSHOT_ID` | Extracts an exact AWS snapshot ID from a Backup ID or EC2 snapshot ARN. |
+| `snapshot_review(candidates, matching_points)` | Lists EBS points by Region and reported volume with timestamps, sizes, exact Backup matches, and visible AMI dependencies. |
 | `build_plan(report, destination)` | Walks the global and Regional reads, retains coverage gaps, and lists a Backup EBS point alongside a matching Regional native snapshot. Recovery points without an exact match stay in the plan. Every row is a candidate for human review. |
 | `main(argv=None)` | Validates arguments, opens the JSON, and uses the inventory writer to create a fresh owner-only Markdown file. Copy commands live in the runbook and run under the operator's approved AWS profiles. |
 

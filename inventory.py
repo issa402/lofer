@@ -21,7 +21,8 @@ REGIONAL = {
                     "snapshot:SnapshotId,instances:Attachments[].InstanceId}"),
     "ebs_snapshots": ("ec2", "describe-snapshots",
                       "Snapshots[].{id:SnapshotId,volume:VolumeId,volume_gib:VolumeSize,state:State,"
-                      "tier:StorageTier,encrypted:Encrypted,kms_key:KmsKeyId,started:StartTime}",
+                      "tier:StorageTier,encrypted:Encrypted,kms_key:KmsKeyId,started:StartTime,"
+                      "full_snapshot_bytes:FullSnapshotSizeInBytes}",
                       "--owner-ids", "self"),
     "amis": ("ec2", "describe-images",
              "Images[].{id:ImageId,state:State,created:CreationDate,snapshots:BlockDeviceMappings[].Ebs.SnapshotId}",

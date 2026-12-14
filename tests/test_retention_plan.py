@@ -45,6 +45,24 @@ class RetentionPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different retention account"):
             build_plan(report, report["account_id"])
 
+    def test_snapshot_review_shows_full_size_and_ami_and_sorts_newest_first(self):
+        report = example_inventory()
+        region = report["regions"]["us-east-1"]
+        older = region["ebs_snapshots"]["resources"][0]
+        older.update({"volume_gib": 100, "full_snapshot_bytes": 5 * 1024 ** 3,
+                      "started": "2026-12-01T12:00:00+00:00"})
+        newer = dict(older, id="snap-0deadbeef00000002", started="2026-12-02T12:00:00+00:00")
+        del newer["full_snapshot_bytes"]
+        region["ebs_snapshots"]["resources"].append(newer)
+        region["amis"] = {"status": "ok", "resources": [
+            {"id": "ami-example", "snapshots": [older["id"]]},
+        ]}
+        plan = build_plan(report, "000000000003")
+        self.assertIn("vol-0deadbeef00000001 (2 points)", plan)
+        self.assertLess(plan.index(newer["id"]), plan.index(older["id"]))
+        self.assertIn("| 100 | 5.00 | standard | — | ami-example |", plan)
+        self.assertIn("| 100 | — | standard | — | — |", plan)
+
     @patch("retention_plan.print", create=True)
     def test_cli_creates_private_markdown_without_overwriting(self, _print):
         with TemporaryDirectory() as directory:

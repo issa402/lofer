@@ -18,6 +18,8 @@ flowchart LR
 
 The collector writes a Markdown report and a JSON file. Use the **JSON from the same run** as the planner input. The planner runs locally, groups AWS Backup EBS entries with exact matching native snapshot IDs, and carries forward failed and omitted checks.
 
+Use the [EBS snapshot review guide](compare-ebs-snapshots.md) to get full snapshot sizes and verify suspected duplicates by comparing changed blocks.
+
 ```bash
 # Use a new output name under evidence/, which the repo ignores.
 python3 retention_plan.py \

@@ -16,8 +16,6 @@ PATHS = {
                    "Copy the approved data into a bucket owned by the retention account."),
     "ebs_volumes": ("Live EBS volumes", "Check the latest recovery point against the write cutoff. "
                     "Create a final snapshot only where the current data must survive."),
-    "ebs_snapshots": ("EBS snapshots and matching AWS Backup points", "Choose approved recovery dates. "
-                      "Use a target-owned EBS snapshot or an approved AWS Backup copy. Restore in the destination."),
     "backup_recovery_points": ("Other AWS Backup points", "Review the source resource and vault policy. "
                                "Use AWS Backup cross-account copy for approved, supported recovery points."),
     "amis": ("EC2 machine images", "Check block-device snapshot dependencies. If a bootable image is required, "
@@ -41,6 +39,42 @@ PATHS = {
 SNAPSHOT_ID = re.compile(
     r"(?:arn:aws:ec2:(?P<region>[a-z0-9-]+):(?:[0-9]{12})?:snapshot/)?(?P<id>snap-[0-9a-f]+)"
 )
+
+
+def snapshot_review(candidates, matching_points):
+    """Group by reported volume and expose exact Backup and visible AMI references."""
+    groups = defaultdict(list)
+    amis = defaultdict(list)
+    for region, image in candidates["amis"]:
+        for snapshot_id in image.get("snapshots") or []:
+            amis[region, snapshot_id].append(image["id"])
+    for region, snapshot in candidates["ebs_snapshots"]:
+        groups[region, snapshot.get("volume")].append(snapshot)
+    if not groups:
+        return []
+
+    lines = ["", "### EBS snapshot review", "",
+             "Equal volume sizes or dates cannot establish equal data. Reported volume IDs on copied "
+             "snapshots can be arbitrary. Treat this grouping as a way to shortlist pairs.",
+             "Volume GiB is capacity. Full snapshot GiB is the size of all blocks written in the "
+             "recovery point. AWS bills standard snapshot storage incrementally.",
+             "Review retention and AMI dependencies before selecting any points for disposal."]
+    for (region, volume), snapshots in groups.items():
+        label = volume or "No reported volume ID"
+        lines.extend(["", f"#### {markdown_value(region)} / {markdown_value(label)} ({len(snapshots)} points)", "",
+                      "| Snapshot | Started (UTC) | Volume GiB | Full snapshot GiB | Tier | AWS Backup entry | Visible AMIs |",
+                      "| --- | --- | ---: | ---: | --- | --- | --- |"])
+        for item in sorted(snapshots, key=lambda row: row.get("started") or "", reverse=True):
+            snapshot_id = item["id"]
+            size = item.get("full_snapshot_bytes")
+            cells = (
+                snapshot_id, item.get("started") or "—", item.get("volume_gib", "—"),
+                f"{size / (1024 ** 3):,.2f}" if size is not None else "—",
+                item.get("tier") or "—", ", ".join(matching_points.get((region, snapshot_id), ())) or "—",
+                ", ".join(amis.get((region, snapshot_id), ())) or "—",
+            )
+            lines.append("| " + " | ".join(map(markdown_value, cells)) + " |")
+    return lines
 
 
 def build_plan(report, destination):
@@ -109,8 +143,9 @@ def build_plan(report, destination):
     lines.extend(["", "## Candidates for owner review", "",
                   f"Matched AWS Backup EBS entries · {sum(map(len, matching_points.values()))}. "
                   "They appear alongside the corresponding EBS snapshot IDs below."])
+    lines.extend(snapshot_review(candidates, matching_points))
     for kind, resources in candidates.items():
-        if not resources:
+        if not resources or kind == "ebs_snapshots":
             continue
         title, instruction = PATHS.get(kind, (kind.replace("_", " ").title(),
                                               "Ask the service owner whether to retain data, export configuration, or retire it."))
@@ -121,8 +156,6 @@ def build_plan(report, destination):
             # IDs and selected metadata come from the private JSON. No object data or credentials are read.
             context = [f"{key}={value}" for key, value in item.items()
                        if key != "id" and value is not None]
-            if kind == "ebs_snapshots" and (region, item["id"]) in matching_points:
-                context.append("AWS Backup · " + ", ".join(matching_points[region, item["id"]]))
             cells = (item.get("region") or region, item["id"], " · ".join(context))
             lines.append("| " + " | ".join(map(markdown_value, cells)) + " |")
     return "\n".join(lines) + "\n"
